@@ -2812,7 +2812,7 @@ test('Cloudflare build accepts configured Supabase origin and rejects malformed 
   assert.match(source, /plain HTTPS origin without quotes or brackets/);
 });
 
-test('Cloudflare Pages routes production hosts to the primary custom domain', async () => {
+test('Cloudflare Pages routes the bare domain canonically and keeps the Pages fallback available', async () => {
   const wrangler = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
   const apiMiddleware = readFileSync(new URL('../functions/api/_middleware.js', import.meta.url), 'utf8');
   const fetchAdapter = readFileSync(new URL('../api/_lib/fetch-adapter.js', import.meta.url), 'utf8');
@@ -2847,14 +2847,18 @@ test('Cloudflare Pages routes production hosts to the primary custom domain', as
   assert.match(appConfig, /VITE_SUPABASE_ANON_KEY/);
   assert.match(homepage, /rel="canonical" href="https:\/\/www\.masiyatunda\.com\/"/);
 
-  for (const host of ['masiyatunda.com', 'milkyway-project.pages.dev']) {
-    const response = await middleware.onRequest({
-      request: new Request(`https://${host}/milkyway/?from=old-host`),
-      next: () => { throw new Error('non-canonical host must redirect'); },
-    });
-    assert.equal(response.status, 308);
-    assert.equal(response.headers.get('location'), 'https://www.masiyatunda.com/milkyway/?from=old-host');
-  }
+  const redirect = await middleware.onRequest({
+    request: new Request('https://masiyatunda.com/milkyway/?from=old-host'),
+    next: () => { throw new Error('bare domain must redirect to the canonical domain'); },
+  });
+  assert.equal(redirect.status, 308);
+  assert.equal(redirect.headers.get('location'), 'https://www.masiyatunda.com/milkyway/?from=old-host');
+  const fallback = await middleware.onRequest({
+    request: new Request('https://milkyway-project.pages.dev/milkyway/?from=app'),
+    next: () => new Response('Pages fallback'),
+  });
+  assert.equal(fallback.status, 200);
+  assert.equal(await fallback.text(), 'Pages fallback');
   const response = await middleware.onRequest({
     request: new Request('https://www.masiyatunda.com/api/milkyway-health'),
     next: () => new Response('ok'),
