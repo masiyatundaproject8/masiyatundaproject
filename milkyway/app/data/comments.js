@@ -1,11 +1,28 @@
 // Post comments ("echoes"): cached per post, optimistic posting, queued when offline.
-import { rest, auth } from '../core/net.js';
+import { rest, auth, isMissingColumn, isMissingTable } from '../core/net.js';
 import { resource, perform, registerOp } from '../core/sync.js';
 
 const SELECT = 'id,user_id,author_name,body,created_at';
+const normalize = rows => (Array.isArray(rows) ? rows : []).map(row => ({
+  id: row.id, userId: row.user_id, name: row.author_name || 'MilkyWay',
+  body: row.body || '', at: row.created_at,
+}));
+
 export const comments = postId => resource(`comments:${postId}`, async () => {
-  const rows = await rest(`mw_echoes?post_id=eq.${postId}&select=${SELECT}&order=created_at.desc&limit=100`);
-  return (rows || []).map(row => ({ id: row.id, userId: row.user_id, name: row.author_name || 'MilkyWay', body: row.body, at: row.created_at }));
+  const query = fields => rest(`mw_echoes?post_id=eq.${postId}&select=${fields}&order=created_at.desc&limit=100`);
+  try {
+    return normalize(await query(SELECT));
+  } catch (error) {
+    if (isMissingColumn(error, 'author_name')) {
+      console.warn('[comments] author_name is missing; loading comments without it', error);
+      return normalize(await query('id,user_id,body,created_at'));
+    }
+    if (isMissingTable(error, 'mw_echoes')) {
+      console.warn('[comments] mw_echoes is unavailable; showing an empty comments list', error);
+      return [];
+    }
+    throw error;
+  }
 }, { maxAge: 20_000 });
 
 registerOp('comment', op => rest('mw_echoes?on_conflict=id', {

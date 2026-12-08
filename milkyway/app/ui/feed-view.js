@@ -253,7 +253,7 @@ export class FeedView {
     const label = button.querySelector('b');
     const iconNode = button.querySelector('.rail-icon');
     const downloading = state?.status === 'downloading';
-    const saved = state?.status === 'saved' || state?.status === 'started' || state?.status === 'opened';
+    const saved = state?.status === 'saved' || state?.status === 'started';
     button.disabled = Boolean(downloading);
     button.classList.toggle('downloading', Boolean(downloading));
     button.classList.toggle('downloaded', Boolean(saved));
@@ -263,16 +263,19 @@ export class FeedView {
       label.textContent = progress.trim() || description;
       button.setAttribute('aria-label', `${description}${progress}`);
       button.title = `${description}${progress}`;
+    } else if (state?.status === 'direct') {
+      label.textContent = t('downloadShort');
+      button.setAttribute('aria-label', t('downloadOpened'));
+      button.title = button.getAttribute('aria-label');
+      iconNode.innerHTML = downloadIcon;
     } else if (saved) {
-      label.textContent = state.status === 'opened' ? t('downloadOpen')
-        : state.status === 'started' ? t('downloadStartedShort') : t('saved');
-      const description = state.status === 'opened' ? t('downloadOpened')
-        : state.status === 'started' ? t('downloadStarted')
-          : state.native ? t('downloadAndroidSaved')
-            : state.watermarked ? t('downloadWatermarked') : t('downloadOriginalFallback');
+      label.textContent = state.status === 'started' ? t('downloadStartedShort') : t('saved');
+      const description = state.status === 'started' ? t('downloadStarted')
+        : state.native ? t('downloadAndroidSaved')
+          : state.watermarked ? t('downloadWatermarked') : t('downloadOriginalFallback');
       button.setAttribute('aria-label', description);
       button.title = button.getAttribute('aria-label');
-      iconNode.innerHTML = state.status === 'opened' ? downloadIcon : downloadedIcon;
+      iconNode.innerHTML = downloadedIcon;
     } else {
       const imagePost = postActionMediaKind(slide, post) === 'image';
       const actionLabel = imagePost ? t('save') : t('downloadShort');
@@ -305,15 +308,14 @@ export class FeedView {
           paint();
         },
       });
-      state.status = result.opened ? 'opened' : result.native ? 'saved' : 'started';
+      state.status = result.direct ? 'direct' : result.native ? 'saved' : 'started';
       state.native = Boolean(result.native);
       state.watermarked = result.watermarked;
       state.percent = result.direct ? null : 100;
       paint();
-      const message = result.opened ? 'downloadOpened'
+      const message = result.direct ? 'downloadOpened'
         : result.native ? 'downloadAndroidSaved'
-          : result.direct ? 'downloadStarted'
-            : result.watermarked ? 'downloadWatermarked' : 'downloadOriginalFallback';
+          : result.watermarked ? 'downloadWatermarked' : 'downloadOriginalFallback';
       toast(t(message));
       setTimeout(() => {
         if (this.downloadStates.get(post.id) !== state) return;
@@ -324,7 +326,12 @@ export class FeedView {
       console.error('[feed] post media download failed', error);
       this.downloadStates.delete(post.id);
       paint();
-      toast(t(error?.code === 'DOWNLOAD_PERMISSION_DENIED' ? 'downloadPermissionDenied' : 'downloadFailed'));
+      const message = {
+        DOWNLOAD_PERMISSION_DENIED: 'downloadPermissionDenied',
+        DOWNLOAD_BLOCKED: 'downloadBlocked',
+        DOWNLOAD_UNAVAILABLE: 'downloadUnavailable',
+      }[error?.code] || 'downloadFailed';
+      toast(t(message));
     }
   }
 

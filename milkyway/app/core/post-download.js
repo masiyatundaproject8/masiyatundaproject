@@ -55,7 +55,6 @@ function saveBlob(blob, filename) {
 
 function triggerDirectDownload(url, filename) {
   const address = new URL(url, location.href);
-  address.searchParams.set('download', filename);
   const link = document.createElement('a');
   link.href = address.href;
   link.download = filename;
@@ -357,7 +356,11 @@ export async function downloadPostMedia({ url, postId, kind, onProgress } = {}) 
     try {
       source = await fetchMedia(address.href, onProgress);
     } catch (error) {
-      if (error?.mediaHttpStatus) throw error;
+      if (error?.mediaHttpStatus) {
+        const blocked = [401, 403].includes(error.mediaHttpStatus);
+        const code = blocked ? 'DOWNLOAD_BLOCKED' : 'DOWNLOAD_UNAVAILABLE';
+        throw Object.assign(new Error(t(blocked ? 'downloadBlocked' : 'downloadUnavailable')), { code });
+      }
       console.warn('[download] media fetch unavailable; requesting a direct attachment download', error);
       triggerDirectDownload(address.href, mediaFilename(address.href, null, kind, postId));
       return { direct: true, watermarked: false };

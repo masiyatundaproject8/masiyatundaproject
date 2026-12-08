@@ -1,7 +1,7 @@
 // Profile ("Nova" tab for the signed-in user, or any author tapped in the feed / Lives).
 // Header, counts and posts come from Supabase as the caller, so row-level security decides what is visible.
 import { t } from '../core/i18n.js';
-import { api, auth, supabase } from '../core/net.js';
+import { api, auth, isMissingColumn, isMissingTable, supabase } from '../core/net.js';
 import { config } from '../config.js';
 import { resource } from '../core/sync.js';
 import { bus } from '../core/events.js';
@@ -990,7 +990,10 @@ export class ProfileView {
       } else {
         const { data, error } = await sb.from('mw_signals').select('post_id')
           .eq('user_id', this.id).eq('kind', 'light').limit(100);
-        if (error) throw error;
+        const unavailableSchema = isMissingTable(error, 'mw_signals')
+          || ['post_id', 'user_id', 'kind'].some(column => isMissingColumn(error, column));
+        if (error && !unavailableSchema) throw error;
+        if (unavailableSchema) console.warn('[profile] mw_signals is unavailable; showing an empty likes list', error);
         ids = [...new Set((Array.isArray(data) ? data : []).map(row => String(row?.post_id || '')).filter(Boolean))];
       }
       if (token !== this.token || tab !== this.activeTab) return;

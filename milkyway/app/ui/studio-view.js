@@ -1,6 +1,6 @@
 import { config } from '../config.js';
 import { t } from '../core/i18n.js';
-import { api, auth, isMissingTable, supabase } from '../core/net.js';
+import { api, auth, isMissingColumn, isMissingTable, supabase } from '../core/net.js';
 import { isLiveSession, withLiveStatusFallback } from '../data/live.js';
 import { actions } from '../data/feed.js';
 import { ago, count, formatDateTime, h, toast } from './dom.js';
@@ -98,11 +98,13 @@ export class StudioView {
         sb.from('mw_echoes').select('post_id', { count: 'exact', head: true }).in('post_id', postIds),
         sb.from('mw_post_views').select('post_id', { count: 'exact', head: true }).in('post_id', postIds),
       ]);
-      if (likeResult.error) throw likeResult.error;
-      if (commentResult.error) throw commentResult.error;
+      const socialSchemaMissing = (error, table, columns) => isMissingTable(error, table)
+        || columns.some(column => isMissingColumn(error, column));
+      if (likeResult.error && !socialSchemaMissing(likeResult.error, 'mw_signals', ['post_id', 'kind'])) throw likeResult.error;
+      if (commentResult.error && !socialSchemaMissing(commentResult.error, 'mw_echoes', ['post_id'])) throw commentResult.error;
       if (viewResult.error) throw viewResult.error;
-      likes = likeResult.count || 0;
-      comments = commentResult.count || 0;
+      likes = likeResult.error ? 0 : likeResult.count || 0;
+      comments = commentResult.error ? 0 : commentResult.count || 0;
       views = viewResult.count || 0;
     }
     const live = Array.isArray(liveResult.data) ? liveResult.data : [];

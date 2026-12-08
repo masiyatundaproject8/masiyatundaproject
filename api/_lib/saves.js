@@ -4,7 +4,7 @@
 //
 // Every caller is already authenticated (their Supabase session was checked by route()), and rows are always keyed
 // by that verified user id, so nobody can read or change another person's saves.
-import { ApiError, eq, inList, isUuid, requireUuid } from './supa.js';
+import { ApiError, eq, inList, isMissingSchema, isUuid, requireUuid } from './supa.js';
 import { logError } from './observability.js';
 
 let getDb = null;
@@ -27,12 +27,22 @@ export async function savedAmong(ctx, ids) {
     try {
       const rows = await sql`SELECT post_id FROM mw_post_saves WHERE user_id = ${me} AND post_id = ANY(${list}::uuid[])`;
       return new Set(rows.map(row => String(row.post_id)));
-    } catch { return new Set(); }
+    } catch (error) {
+      logError(isMissingSchema(error) ? 'saves.schema_unavailable' : 'saves.read_failed', error, {
+        requestId: ctx.requestId || 'unavailable', userId: me,
+      });
+      return new Set();
+    }
   }
   try {
     const rows = await ctx.rest(`mw_saves?user_id=${eq(me)}&post_id=${inList(list)}&select=post_id`);
     return new Set((rows || []).map(row => String(row.post_id)));
-  } catch { return new Set(); }
+  } catch (error) {
+    logError(isMissingSchema(error) ? 'saves.schema_unavailable' : 'saves.read_failed', error, {
+      requestId: ctx.requestId || 'unavailable', userId: me,
+    });
+    return new Set();
+  }
 }
 
 /** Saves (on = true) or unsaves a post the caller can see. Idempotent. */
@@ -68,6 +78,14 @@ export async function savedList(ctx, limit = 200) {
     const rows = await sql`SELECT post_id, created_at FROM mw_post_saves WHERE user_id = ${me} ORDER BY created_at DESC LIMIT ${limit}`;
     return rows.map(row => ({ postId: String(row.post_id), savedAt: row.created_at }));
   }
-  const rows = await ctx.rest(`mw_saves?user_id=${eq(me)}&select=post_id,created_at&order=created_at.desc&limit=${limit}`).catch(() => []);
+  let rows;
+  try {
+    rows = await ctx.rest(`mw_saves?user_id=${eq(me)}&select=post_id,created_at&order=created_at.desc&limit=${limit}`);
+  } catch (error) {
+    logError(isMissingSchema(error) ? 'saves.schema_unavailable' : 'saves.list_failed', error, {
+      requestId: ctx.requestId || 'unavailable', userId: me,
+    });
+    return [];
+  }
   return (rows || []).map(row => ({ postId: String(row.post_id), savedAt: row.created_at }));
 }
