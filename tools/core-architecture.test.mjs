@@ -614,6 +614,10 @@ test('Walkie-Talkie page keeps push-to-talk, realtime history and replay in one 
   assert.match(composer, /chat-video-note/);
   assert.match(styles, /\.dm-composer-actions \.chat-video-note \{[^}]*#c92f50/);
   assert.match(styles, /\.walkie-view \{/);
+  assert.match(styles, /\.walkie-page \{[^}]*display: flex; flex-direction: column;[^}]*min-height: 0; overflow-x: hidden; overflow-y: auto/);
+  assert.match(styles, /\.walkie-header, \.walkie-channel-card, \.walkie-talk-card \{ flex: 0 0 auto; \}/);
+  assert.match(styles, /\.walkie-history \{[^}]*flex: 1 1 0; flex-direction: column; min-height: 0; overflow: hidden/);
+  assert.match(styles, /\.walkie-feed \{[^}]*flex: 1 1 auto;[^}]*min-height: 0; overflow-y: auto/);
   assert.match(styles, /\.walkie-header \{ position: relative; z-index: 3/);
   assert.match(styles, /\.walkie-channel-card \{ z-index: 2/);
   assert.match(styles, /grid-template-columns: repeat\(6, minmax\(0, 1fr\)\)/);

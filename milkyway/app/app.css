@@ -1658,8 +1658,9 @@ html[data-low-end] .create-orb, html[data-low-end] .gift-card, html[data-low-end
 .video-note-preview.is-recording { border: 2px solid #ff3b6b; }
 .video-note-playback { display: block; width: min(230px, 62vw); height: min(230px, 62vw); }
 .walkie-view { overflow: hidden; background: radial-gradient(ellipse at 50% 20%, rgba(80,63,167,.18), transparent 40%), radial-gradient(ellipse at 90% 85%, rgba(26,104,181,.13), transparent 38%), #07091c; }
-.walkie-page { box-sizing: border-box; display: grid; gap: 16px; width: min(100%, 860px); height: 100%; overflow: auto; overscroll-behavior: contain; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 22px) clamp(14px, 4vw, 28px) calc(24px + env(safe-area-inset-bottom)); color: var(--fg); }
+.walkie-page { box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; width: min(100%, 860px); height: 100%; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 22px) clamp(14px, 4vw, 28px) calc(24px + env(safe-area-inset-bottom)); color: var(--fg); }
 .walkie-header { position: relative; z-index: 3; display: grid; gap: 6px; }
+.walkie-header, .walkie-channel-card, .walkie-talk-card { flex: 0 0 auto; }
 .walkie-header-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .walkie-back { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 1px solid rgba(190,174,255,.25); border-radius: 999px; background: rgba(25,24,61,.7); color: #f2edff; font-size: 12px; font-weight: 750; white-space: nowrap; touch-action: manipulation; }
 .walkie-back > span:first-child { color: #d7c8ff; font-size: 16px; line-height: 1; }
@@ -1689,12 +1690,14 @@ html[data-low-end] .create-orb, html[data-low-end] .gift-card, html[data-low-end
 .walkie-talk-hint, .walkie-status { z-index: 1; min-height: 18px; margin: 0; color: var(--muted); font-size: 13px; }
 .walkie-status { color: #f0c4d2; }
 .walkie-unlock { z-index: 1; padding: 9px 14px; border: 1px solid rgba(181,159,255,.35); border-radius: 999px; background: rgba(96,71,172,.3); color: #fff; font-weight: 700; }
-.walkie-history { padding: clamp(14px, 3vw, 22px); }
+.walkie-history { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; overflow: hidden; padding: clamp(14px, 3vw, 22px); }
 .walkie-feed-heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.walkie-feed-heading { flex: none; }
 .walkie-feed-heading h2 { margin-top: 4px; font-size: 20px; }
 .walkie-feed-count { display: grid; min-width: 30px; height: 30px; place-items: center; padding: 0 8px; border: 1px solid rgba(172,157,255,.2); border-radius: 999px; background: rgba(122,96,206,.13); color: #d5ccff; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.walkie-feed { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.walkie-feed-state { min-height: 140px; }
+.walkie-feed { display: grid; flex: 1 1 auto; gap: 10px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; margin: 0; padding: 0; list-style: none; }
+.walkie-feed:empty { display: none; }
+.walkie-feed-state { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .walkie-empty { display: grid; justify-items: center; gap: 8px; padding: 24px 12px; text-align: center; }
 .walkie-empty[hidden] { display: none; }
 .walkie-empty-orbit { color: #9b83ff; font-size: 35px; line-height: 1; }
@@ -1732,6 +1735,17 @@ html[data-low-end] .create-orb, html[data-low-end] .gift-card, html[data-low-end
   .walkie-talk-button { width: min(170px, 48vw); min-height: min(170px, 48vw); }
   .walkie-transmission { padding: 12px; }
   .walkie-message-meta { font-size: 10px; }
+}
+@media (max-height: 720px) {
+  .walkie-page { gap: 10px; padding-top: calc(env(safe-area-inset-top) + 10px); padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .walkie-talk-card { gap: 8px; padding: 14px 12px; }
+  .walkie-talk-button { width: clamp(108px, 20vh, 150px); min-height: clamp(108px, 20vh, 150px); }
+}
+@media (max-height: 560px) {
+  .walkie-page { gap: 8px; padding-top: calc(env(safe-area-inset-top) + 6px); padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+  .walkie-header > p, .walkie-talk-hint { display: none; }
+  .walkie-talk-card { gap: 6px; padding: 8px 12px; }
+  .walkie-talk-button { width: clamp(96px, 22vh, 116px); min-height: clamp(96px, 22vh, 116px); }
 }
 .dm-waveform { display: inline-flex; height: 30px; min-width: 70px; align-items: center; gap: 2px; overflow: hidden; }
 .dm-waveform i { display: block; flex: 1; min-width: 2px; height: calc(var(--peak, .3) * 100%); border-radius: 2px; background: var(--accent-2); }
