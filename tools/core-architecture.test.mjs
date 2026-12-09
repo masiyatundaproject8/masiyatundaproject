@@ -616,8 +616,11 @@ test('Walkie-Talkie page keeps push-to-talk, realtime history and replay in one 
   assert.match(styles, /\.walkie-view \{/);
   assert.match(styles, /\.walkie-page \{[^}]*display: flex; flex-direction: column;[^}]*min-height: 0; overflow-x: hidden; overflow-y: auto/);
   assert.match(styles, /\.walkie-header, \.walkie-channel-card, \.walkie-talk-card \{ flex: 0 0 auto; \}/);
+  assert.match(styles, /\.walkie-talk-card \{[^}]*z-index: 2;[^}]*flex: 0 0 auto/);
   assert.match(styles, /\.walkie-history \{[^}]*flex: 1 1 0; flex-direction: column; min-height: 0; overflow: hidden/);
   assert.match(styles, /\.walkie-feed \{[^}]*flex: 1 1 auto;[^}]*min-height: 0; overflow-y: auto/);
+  assert.match(groups, /resource\('groups:list'/);
+  assert.match(groups, /if \(Array\.isArray\(cached\)\) return cached/);
   assert.match(styles, /\.walkie-header \{ position: relative; z-index: 3/);
   assert.match(styles, /\.walkie-channel-card \{ z-index: 2/);
   assert.match(styles, /grid-template-columns: repeat\(6, minmax\(0, 1fr\)\)/);
@@ -1386,6 +1389,7 @@ test('Orbit feed subscribes to global post changes and Supabase publishes mw_pos
   const net = readFileSync(new URL('../milkyway/app/core/net.js', import.meta.url), 'utf8');
   const cache = readFileSync(new URL('../sw-cache.js', import.meta.url), 'utf8');
   const worker = readFileSync(new URL('../milkyway/sw.js', import.meta.url), 'utf8');
+  const signals = readFileSync(new URL('../supabase/migrations/20261227_milkyway_signals_sender_id.sql', import.meta.url), 'utf8');
   assert.match(feed, /table:\s*'mw_posts'/);
   assert.match(feed, /active\?\.refresh\(\)/);
   assert.match(feed, /catch \(error\) \{\s*if \(!posts\.length\) throw error;\s*console\.warn\('\[feed\] public posts unavailable; showing feed API posts', error\)/);
@@ -1417,6 +1421,13 @@ test('Orbit feed subscribes to global post changes and Supabase publishes mw_pos
   assert.match(sync, /if \(send\) \{\s*try \{ await send\(op\)/);
   assert.match(view, /if \(source\?\.source\.error\) return this\.\S+\('feedLoadFailed', source\.source\.error\)/);
   assert.match(view, /if \(!isOnline\(\)\) return this\.\S+\('offline'\)/);
+  assert.match(view, /feed-offline-notice/);
+  assert.match(view, /this\.#updateOfflineNotice\(\)/);
+  assert.match(feed, /const persist = value => \{\s*const limit = config\.feed\.cacheLimit/);
+  assert.match(sync, /store\.set\(k, persist\(next\)\)/);
+  assert.match(signals, /add column if not exists sender_id uuid/i);
+  assert.match(signals, /sender_id::text = \(select auth\.uid\(\)\)::text/);
+  assert.match(signals, /notify pgrst, 'reload schema'/i);
   assert.match(main, /import \{ auth, isOnline, supabase/);
   assert.doesNotMatch(main, /navigator\.onLine/);
   assert.match(main, /bus\.on\('offline',[\s\S]*scheduleConnectivityRefresh\(\)/);
@@ -2647,7 +2658,8 @@ test('feed likes and saves require sign-in, send authenticated writes, and prese
   assert.match(postViewer, /if \(!post \|\| !this\.hooks\.requireLogin\?\.\(\)\) return;/);
   assert.match(postViewer, /if \(error\?\.status === 401 \|\| !auth\.signedIn\(\)\) \{ this\.hooks\.requireLogin\?\.\(true\); return; \}/);
   assert.match(feedData, /if \(!auth\.userId\) return Promise\.reject\(friendly\(\{ status: 401 \}/);
-  assert.match(feedData, /rest\('mw_signals\?on_conflict=post_id,user_id,kind'.*body: \{ post_id: op\.post, user_id: op\.user, kind: 'light' \}/);
+  assert.match(feedData, /rest\('mw_signals\?on_conflict=post_id,user_id,kind'[\s\S]*body: \{ post_id: op\.post, sender_id: currentUserId, user_id: currentUserId, kind: 'light' \}/);
+  assert.match(feedData, /if \(!auth\.userId\) \{\s*toast\(t\('signInToContinue'\)\)/);
   assert.match(feedData, /api\(`\$\{config\.api\.feed\}\?action=save`, \{ method: 'POST', body: \{ post: op\.post, on: op\.on \}/);
   assert.match(feedData, /throw writeError\(error\)/);
   assert.match(feedData, /const writeError = error => error\?\.status === 401 \? friendly\(error, 'likeFailed'\) : error/);
@@ -2680,6 +2692,18 @@ test('Orbit social schema repair matches comment, signal, and save client column
   assert.match(followup, /notify pgrst, 'reload schema'/i);
   assert.match(followup, /create policy mw_echoes_update_own[\s\S]*user_id::text/i);
   assert.match(followup, /create policy mw_echoes_delete_own[\s\S]*user_id::text/i);
+});
+
+test('mw_signals writes include the authenticated sender and user IDs', () => {
+  const feed = readFileSync(new URL('../milkyway/app/data/feed.js', import.meta.url), 'utf8');
+  const migration = readFileSync(new URL('../supabase/migrations/20261227_milkyway_signals_sender_id.sql', import.meta.url), 'utf8');
+  assert.match(feed, /const currentUserId = auth\.userId;[\s\S]*if \(!currentUserId \|\| currentUserId !== op\.user\)/);
+  assert.match(feed, /body: \{ post_id: op\.post, sender_id: currentUserId, user_id: currentUserId, kind: 'light' \}/);
+  assert.match(feed, /if \(!auth\.userId\) \{\s*toast\(t\('signInToContinue'\)\)/);
+  assert.match(migration, /add column if not exists sender_id uuid/i);
+  assert.match(migration, /sender_id::text = \(select auth\.uid\(\)\)::text/);
+  assert.match(migration, /user_id::text = \(select auth\.uid\(\)\)::text/);
+  assert.match(migration, /notify pgrst, 'reload schema'/i);
 });
 
 test('MilkyWay upsert conflict columns are backed by unique database keys', () => {

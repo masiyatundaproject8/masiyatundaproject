@@ -59,11 +59,22 @@ export class FeedView {
     this.interacted = false;
     this.statusKind = null;
     this.statusSuppressed = false;
+    this.offlineNotice = h('div', {
+      class: 'feed-offline-notice',
+      role: 'status',
+      'aria-live': 'polite',
+      hidden: true,
+    }, t('offline'));
     this.downloadStates = new Map();
     this.pendingMediaTaps = new WeakMap();
     this.status = h('div', { class: 'feed-status', hidden: true });
     this.surface = h('div', { class: 'feed-pager', tabindex: '0', 'aria-roledescription': 'carousel', 'aria-label': 'Feed' });
-    root.append(this.surface, this.status);
+    root.append(this.surface, this.status, this.offlineNotice);
+    bus.on('offline', () => this.#updateOfflineNotice());
+    bus.on('online', () => {
+      this.source?.refresh().then(() => this.#updateOfflineNotice())
+        .catch(() => this.#updateOfflineNotice());
+    });
     document.addEventListener('mw:sheetchange', () => {
       this.statusSuppressed = [...document.querySelectorAll('.sheet-layer')].some(layer => !layer.hidden);
       this.status.hidden = this.statusSuppressed || !this.statusKind;
@@ -227,6 +238,7 @@ export class FeedView {
       .catch(error => {
         if (source !== this.source) return;
         if (error !== source.source.error) console.error('[feed] scope could not be loaded', error);
+        this.#updateOfflineNotice();
         this.#setStatus('feedLoadFailed', error);
       });
   }
@@ -241,6 +253,7 @@ export class FeedView {
       .catch(error => {
         if (source !== this.source) return;
         if (error !== source.source.error) console.error('[feed] refresh could not be completed', error);
+        this.#updateOfflineNotice();
         if (this.pager.items.length || hasFeedPosts(source.source.value)) this.#setStatus(null);
         else this.#setStatus('feedLoadFailed', error);
       });
@@ -360,11 +373,19 @@ export class FeedView {
     }
     if (this.scope === 'foryou') items = weave(items, this.promo);
     this.pager.setItems(items);
+    this.#updateOfflineNotice();
     if (items.length) this.#setStatus(null);
+  }
+
+  #updateOfflineNotice() {
+    const hasCachedPosts = hasFeedPosts(this.source?.source?.value);
+    this.offlineNotice.hidden = !hasCachedPosts
+      || (isOnline() && !this.source?.source?.error);
   }
 
   #emptyCheck(source = this.source) {
     if (source !== this.source) return;
+    this.#updateOfflineNotice();
     if (this.pager.items.length || hasFeedPosts(source?.source?.value)) {
       this.#setStatus(null);
       return;

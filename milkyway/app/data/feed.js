@@ -173,9 +173,17 @@ const friendly = (error, key) => {
   return error;
 };
 const writeError = error => error?.status === 401 ? friendly(error, 'likeFailed') : error;
-registerOp('like', ownOp(op => op.on
-  ? rest('mw_signals?on_conflict=post_id,user_id,kind', { method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal', body: { post_id: op.post, user_id: op.user, kind: 'light' } })
-  : rest(`mw_signals?post_id=eq.${op.post}&user_id=eq.${op.user}&kind=eq.light`, { method: 'DELETE' })));
+registerOp('like', ownOp(op => {
+  const currentUserId = auth.userId;
+  if (!currentUserId || currentUserId !== op.user) return Promise.resolve('skipped');
+  return op.on
+    ? rest('mw_signals?on_conflict=post_id,user_id,kind', {
+      method: 'POST',
+      prefer: 'resolution=ignore-duplicates,return=minimal',
+      body: { post_id: op.post, sender_id: currentUserId, user_id: currentUserId, kind: 'light' },
+    })
+    : rest(`mw_signals?post_id=eq.${op.post}&user_id=eq.${currentUserId}&kind=eq.light`, { method: 'DELETE' });
+}));
 // Saves go through the authenticated site API, which owns persistence and returns database errors to the UI.
 registerOp('save', ownOp(op => api(`${config.api.feed}?action=save`, { method: 'POST', body: { post: op.post, on: op.on }, timeout: 12000 })));
 registerOp('follow', ownOp(op => op.on
@@ -184,7 +192,10 @@ registerOp('follow', ownOp(op => op.on
 
 export const actions = {
   like(post, on) {
-    if (!auth.userId) return Promise.reject(friendly({ status: 401 }, 'likeFailed'));
+    if (!auth.userId) {
+      toast(t('signInToContinue'));
+      return Promise.reject(friendly({ status: 401 }, 'likeFailed'));
+    }
     const previous = { liked: !!post.liked, likes: Math.max(0, Number(post.likes) || 0) };
     updatePost(post.id, current => ({ liked: on, likes: Math.max(0, current.likes + (on === current.liked ? 0 : on ? 1 : -1)) }));
     return perform('like', { post: post.id, user: auth.userId, on }).catch(error => {

@@ -1,6 +1,7 @@
 // Group chat API and Realtime delivery, kept separate from direct-message threads.
 import { config } from '../config.js';
 import { api, auth, supabase } from '../core/net.js';
+import { resource } from '../core/sync.js';
 import { bus } from '../core/events.js';
 import {
   downloadGroupWalkieMedia, removeChatMedia, removeGroupWalkieMedia,
@@ -11,6 +12,10 @@ const endpoint = config.api.groups;
 const listeners = new Set();
 let channel = null;
 const groupChannels = new Map();
+const groupList = resource('groups:list', async () => {
+  const data = await request('list', { timeout: 12000 });
+  return data?.groups || [];
+}, { maxAge: 45_000 });
 
 const request = (action, options = {}, query = '') => api(`${endpoint}?action=${encodeURIComponent(action)}${query}`, options);
 export function isActiveGroupMember(membership, { userId = auth.userId, createdBy = membership?.created_by } = {}) {
@@ -27,8 +32,12 @@ const notify = (subscribers, payload) => subscribers.forEach(listener => {
 });
 
 export async function loadGroups() {
-  const data = await request('list', { timeout: 12000 });
-  return data?.groups || [];
+  const cached = await groupList.load();
+  const fresh = await groupList.refresh();
+  if (Array.isArray(fresh)) return fresh;
+  if (Array.isArray(cached)) return cached;
+  if (groupList.error) throw groupList.error;
+  return [];
 }
 
 export async function discoverGroups(query = '') {
