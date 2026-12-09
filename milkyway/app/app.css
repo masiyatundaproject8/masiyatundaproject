@@ -661,8 +661,13 @@ button.live-viewers { color: inherit; font: inherit; font-size: 12.5px; cursor: 
 .segmented input:checked + span { border-color: var(--accent); background: rgba(155,92,255,.18); }
 .comment-list { display: grid; gap: 14px; min-height: 30dvh; align-content: start; }
 .comment { display: flex; gap: 10px; }
+.comment-content { flex: 1; min-width: 0; }
 .comment p { margin: 2px 0; overflow-wrap: anywhere; }
 .comment b { font-size: 13px; color: var(--muted); }
+.comment-actions { display: flex; gap: 10px; margin-top: 4px; }
+.comment-action { padding: 2px 0; font-size: 12px; }
+.comment-edit-form { display: grid; gap: 8px; margin-top: 6px; }
+.comment-edit-form textarea { min-height: 72px; resize: vertical; }
 .comment.pending { opacity: .6; }
 .comment-form { position: sticky; bottom: 0; display: flex; gap: 8px; padding-top: 8px; background: var(--panel); }
 .gift-head { display: flex; justify-content: space-between; align-items: center; }

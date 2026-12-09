@@ -1,5 +1,5 @@
 // Post comments ("echoes"): cached per post, optimistic posting, queued when offline.
-import { rest, auth, isMissingColumn, isMissingTable } from '../core/net.js';
+import { rest, auth, isMissingColumn, isMissingTable, supabase } from '../core/net.js';
 import { resource, perform, registerOp } from '../core/sync.js';
 
 const SELECT = 'id,user_id,author_name,body,created_at';
@@ -37,4 +37,34 @@ export async function addComment(postId, body) {
   const result = await perform('comment', { id: item.id, post: postId, user: auth.userId, name: auth.name, body });
   if (result === 'sent') list.mutate(current => (current || []).map(entry => (entry.id === item.id ? { ...entry, pending: false } : entry)));
   return result;
+}
+
+export async function editComment(postId, commentId, body) {
+  const userId = auth.userId;
+  const text = String(body || '').trim();
+  if (!userId) throw Object.assign(new Error('Sign in first.'), { status: 401 });
+  if (!text) throw new Error('A comment cannot be empty.');
+
+  const sb = await supabase();
+  const { data, error } = await sb.from('mw_echoes').update({ body: text })
+    .eq('id', commentId).eq('user_id', userId).select('id').maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error('This comment is no longer available.');
+
+  comments(postId).mutate(current => (current || []).map(item => (
+    String(item.id) === String(commentId) ? { ...item, body: text } : item
+  )));
+}
+
+export async function deleteComment(postId, commentId) {
+  const userId = auth.userId;
+  if (!userId) throw Object.assign(new Error('Sign in first.'), { status: 401 });
+
+  const sb = await supabase();
+  const { data, error } = await sb.from('mw_echoes').delete()
+    .eq('id', commentId).eq('user_id', userId).select('id').maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error('This comment is no longer available.');
+
+  comments(postId).mutate(current => (current || []).filter(item => String(item.id) !== String(commentId)));
 }

@@ -2617,6 +2617,7 @@ test('feed likes and saves require sign-in, send authenticated writes, and prese
 
 test('Orbit social schema repair matches comment, signal, and save client columns', () => {
   const migration = readFileSync(new URL('../supabase/migrations/20261225_milkyway_orbit_social_schema.sql', import.meta.url), 'utf8');
+  const followup = readFileSync(new URL('../supabase/migrations/20261226_milkyway_echoes_edit_signals_user_id.sql', import.meta.url), 'utf8');
   for (const table of ['mw_echoes', 'mw_signals', 'mw_saves']) {
     assert.match(migration, new RegExp(`create table if not exists public\\.${table}`, 'i'));
     assert.match(migration, new RegExp(`alter table public\\.${table} add column if not exists`, 'i'));
@@ -2628,6 +2629,21 @@ test('Orbit social schema repair matches comment, signal, and save client column
   assert.match(migration, /create policy mw_signals_insert_own[\s\S]*user_id::text/i);
   assert.match(migration, /create policy mw_saves_insert_own[\s\S]*user_id::text/i);
   assert.match(migration, /notify pgrst, 'reload schema'/i);
+  assert.match(followup, /alter table public\.mw_signals[\s\S]*add column if not exists user_id uuid/i);
+  assert.match(followup, /notify pgrst, 'reload schema'/i);
+  assert.match(followup, /create policy mw_echoes_update_own[\s\S]*user_id::text/i);
+  assert.match(followup, /create policy mw_echoes_delete_own[\s\S]*user_id::text/i);
+});
+
+test('Orbit comments allow owners to edit or delete only their own rows', () => {
+  const comments = readFileSync(new URL('../milkyway/app/ui/comments-sheet.js', import.meta.url), 'utf8');
+  const data = readFileSync(new URL('../milkyway/app/data/comments.js', import.meta.url), 'utf8');
+  assert.match(comments, /String\(item\.userId\) === String\(auth\.userId\)/);
+  assert.match(comments, /if \(isOwner\) \{\s*content\.append/);
+  assert.match(data, /\.update\(\{ body: text \}\)[\s\S]*\.eq\('id', commentId\)\.eq\('user_id', userId\)/);
+  assert.match(data, /\.delete\(\)[\s\S]*\.eq\('id', commentId\)\.eq\('user_id', userId\)/);
+  assert.match(comments, /window\.confirm\(/);
+  assert.match(comments, /actions\.commentRemoved\(this\.post\.id\)/);
 });
 
 test('Orbit post downloads report progress and use browser or native persistent-save flows', () => {
@@ -2649,6 +2665,7 @@ test('Orbit post downloads report progress and use browser or native persistent-
   assert.match(downloader, /new Recorder\(stream/);
   assert.match(downloader, /VIDEO_WATERMARK_MAX_SECONDS = 180/);
   assert.match(downloader, /triggerDirectDownload\(address\.href/);
+  assert.match(downloader, /function triggerDirectDownload\(url\)[\s\S]*link\.target = '_blank';[\s\S]*link\.rel = 'noopener noreferrer';[\s\S]*link\.click\(\)/);
   assert.match(downloader, /link\.download = filename/);
   assert.doesNotMatch(downloader, /searchParams\.set\('download', filename\)/);
   assert.match(downloader, /enqueueMediaDownload/);

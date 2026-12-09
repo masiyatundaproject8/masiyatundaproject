@@ -466,6 +466,7 @@ export const arSupplement = {
     pinComment: 'تثبيت التعليق',
     unpinComment: 'إلغاء تثبيت التعليق',
     deleteComment: 'حذف التعليق',
+    editComment: 'تعديل',
     removeFromLive: 'إزالة من البث المباشر',
     tapAgain: 'انقر مرة أخرى',
     removed: 'تمت الإزالة',

@@ -464,6 +464,7 @@ export const esSupplement = {
   pinComment: 'Fijar comentario',
   unpinComment: 'Desanclar',
   deleteComment: 'Eliminar comentario',
+  editComment: 'Editar',
   removeFromLive: 'Eliminar de LIVE',
   tapAgain: 'Toque nuevamente para confirmar',
   removed: 'Eliminado',

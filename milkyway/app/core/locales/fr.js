@@ -464,6 +464,7 @@ export const frSupplement = {
   pinComment: 'Épingler le commentaire',
   unpinComment: 'Désépingler',
   deleteComment: 'Supprimer le commentaire',
+  editComment: 'Modifier',
   removeFromLive: 'Retirer du LIVE',
   tapAgain: 'Touchez à nouveau pour confirmer',
   removed: 'Retiré',

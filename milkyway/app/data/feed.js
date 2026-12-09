@@ -368,4 +368,5 @@ export const actions = {
     return true;
   },
   commentAdded(postId) { updatePost(postId, current => ({ comments: current.comments + 1 })); },
+  commentRemoved(postId) { updatePost(postId, current => ({ comments: Math.max(0, (Number(current.comments) || 0) - 1) })); },
 };

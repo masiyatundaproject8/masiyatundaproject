@@ -53,11 +53,10 @@ function saveBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
 }
 
-function triggerDirectDownload(url, filename) {
+function triggerDirectDownload(url) {
   const address = new URL(url, location.href);
   const link = document.createElement('a');
   link.href = address.href;
-  link.download = filename;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
   document.body.append(link);
@@ -361,8 +360,8 @@ export async function downloadPostMedia({ url, postId, kind, onProgress } = {}) 
         const code = blocked ? 'DOWNLOAD_BLOCKED' : 'DOWNLOAD_UNAVAILABLE';
         throw Object.assign(new Error(t(blocked ? 'downloadBlocked' : 'downloadUnavailable')), { code });
       }
-      console.warn('[download] media fetch unavailable; requesting a direct attachment download', error);
-      triggerDirectDownload(address.href, mediaFilename(address.href, null, kind, postId));
+      console.warn('[download] media fetch unavailable; opening the source URL in a new tab', error);
+      triggerDirectDownload(address.href);
       return { direct: true, watermarked: false };
     }
 
