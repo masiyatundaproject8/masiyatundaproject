@@ -4,7 +4,7 @@ import { store } from '../core/store.js';
 import { rest, auth } from '../core/net.js';
 import { scoped } from '../core/sync.js';
 import { bus } from '../core/events.js';
-import { safePublicText } from './usernames.js';
+import { authMetadataDisplayName, safePublicText } from './usernames.js';
 
 const memory = new Map();
 const following = new Set();
@@ -159,6 +159,55 @@ export const profiles = {
     return followingRefresh;
   },
 };
+
+export async function ensureUserProfile(sb, user, identity = {}) {
+  const userId = String(user?.id || '');
+  if (!userId) throw new Error('Cannot create a profile without a signed-in user.');
+
+  const findProfile = async () => {
+    const { data, error } = await sb.from('mw_profiles')
+      .select('id,display_name,username,avatar_url')
+      .eq('id', userId)
+      .maybeSingle();
+    if (error) throw error;
+    return data;
+  };
+  const remember = row => {
+    profiles.update({
+      id: row.id,
+      display_name: row.display_name,
+      username: row.username,
+      avatar_url: row.avatar_url,
+    });
+    return row;
+  };
+
+  const existing = await findProfile();
+  if (existing) return remember(existing);
+
+  const metadata = user.user_metadata || {};
+  const fallbackUsername = `member_${userId.toLowerCase().replace(/[^a-f0-9]/g, '').slice(0, 13)}`;
+  const profile = {
+    id: userId,
+    display_name: String(identity.displayName || authMetadataDisplayName(user)).slice(0, 80),
+    username: String(identity.username || fallbackUsername).toLowerCase(),
+    avatar_url: String(metadata.avatar_url || metadata.picture || ''),
+  };
+  const { data, error } = await sb.from('mw_profiles')
+    .insert(profile)
+    .select('id,display_name,username,avatar_url')
+    .maybeSingle();
+  if (error) {
+    if (error.code === '23505') {
+      const racedProfile = await findProfile();
+      if (racedProfile) return remember(racedProfile);
+    }
+    throw error;
+  }
+  if (!data) throw new Error('Supabase did not return the created profile.');
+  return remember(data);
+}
+
 bus.on('auth', () => {
   following.clear();
   requested.clear();

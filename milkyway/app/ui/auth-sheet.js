@@ -6,7 +6,7 @@ import { bus } from '../core/events.js';
 import { Sheet } from './sheet.js';
 import { h, icon, toast } from './dom.js';
 import { displayNameFromEmail, registrationIdentity } from '../data/usernames.js';
-import { profiles } from '../data/profiles.js';
+import { ensureUserProfile } from '../data/profiles.js';
 import { EmailActionSheet } from './email-action-sheet.js';
 
 let nextAuthNoticeId = 0;
@@ -430,20 +430,7 @@ export class AuthSheet {
             return;
           }
           if (mode === 'signup' && data.user?.id && identity && data.session) {
-            const { error: profileError } = await sb.from('mw_profiles').upsert({
-              id: data.user.id,
-              display_name: identity.displayName,
-              username: identity.username,
-              avatar_url: '',
-            }, { onConflict: 'id' });
-            if (profileError) throw profileError;
-            profiles.update({
-              id: data.user.id,
-              full_name: identity.displayName,
-              name: identity.displayName,
-              username: identity.username,
-              avatar: '',
-            });
+            await ensureUserProfile(sb, data.user, identity);
           }
           password.value = '';
           confirmation.value = '';
@@ -464,6 +451,10 @@ export class AuthSheet {
             code: error?.code || error?.error_code || '',
             status: error?.status || 0,
           });
+          const detail = String([error?.message, error?.details, error?.hint]
+            .filter(value => typeof value === 'string' && value.trim()).join(' ') || authError(error))
+            .replace(/\b(?:null|undefined)\b/gi, '').replace(/\s+/g, ' ').trim();
+          toast(detail || authError(error));
           showAuthNotice(authError(error), () => {
             if (isDuplicateEmailError(error)) {
               setMode('signin');

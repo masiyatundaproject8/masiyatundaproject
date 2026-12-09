@@ -3,7 +3,7 @@ import { t } from '../core/i18n.js';
 import { auth, supabase } from '../core/net.js';
 import { identifyMediaFile, openFilePicker } from '../core/media-files.js';
 import { createVideoPreview, optimizeImage, optimizeVideo, yieldToBrowser } from '../core/media-optimizer.js';
-import { profiles } from '../data/profiles.js';
+import { ensureUserProfile, profiles } from '../data/profiles.js';
 import { feed } from '../data/feed.js';
 import { Sheet } from './sheet.js';
 import { h, icon, toast, count, WaitIndicator, brandMark } from './dom.js';
@@ -15,6 +15,20 @@ const MAX_AUDIO = 25 * 1024 * 1024;
 const MAX_PHOTOS = 8;
 const MAX_SOUND_TRACKS = 24;
 const MEDIA_PREPARATION_TIMEOUT = 15_000;
+const SAFE_MEDIA_EXTENSIONS = new Set([
+  'jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif', 'heic-sequence', 'heif-sequence', 'avif',
+  'mp4', 'm4v', 'mov', 'qt',
+  'webm', '3gp', '3g2', 'mp3', 'm4a', 'aac', 'wav', 'ogg', 'opus',
+]);
+
+function safeMediaExtension(info) {
+  const extension = String(info.extension || '').toLowerCase();
+  if (SAFE_MEDIA_EXTENSIONS.has(extension)) return extension;
+  if (info.kind === 'image') return 'jpg';
+  if (info.kind === 'video') return 'mp4';
+  if (info.kind === 'audio') return 'm4a';
+  throw new Error(t('mediaType'));
+}
 
 function withTimeout(promise, timeout, message) {
   let timer;
@@ -99,7 +113,12 @@ async function trimSoundFile(url, start, end) {
 }
 
 function readableError(error, fallback) {
-  const message = String(error?.message || error || '').replace(/\b(?:null|undefined)\b/gi, '').replace(/\s+/g, ' ').trim();
+  const details = [
+    error?.message, error?.details, error?.hint,
+    error?.cause?.details, error?.cause?.hint,
+  ].filter(value => typeof value === 'string' && value.trim());
+  const message = String(details.join(' ') || error || '')
+    .replace(/\b(?:null|undefined)\b/gi, '').replace(/\s+/g, ' ').trim();
   return message || fallback;
 }
 
@@ -1985,11 +2004,12 @@ export class ComposeSheet {
   }
 
   async #upload(sb, file, storagePath = '') {
-    const fileName = String(file?.name || 'media');
-    const name = fileName.replace(/[^a-zA-Z0-9._-]/g, '-').slice(-100) || 'media';
+    let label = 'media';
     try {
       const info = await identifyMediaFile(file);
       if (info.kind === 'unknown' || !info.type) throw new Error(t('mediaType'));
+      label = info.kind;
+      const extension = safeMediaExtension(info);
       const bucket = sb.storage.from('portfolio');
       const attempts = storagePath ? 1 : 3;
       const failedPaths = [];
@@ -2003,7 +2023,7 @@ export class ComposeSheet {
         }
       };
       for (let attempt = 0; attempt < attempts; attempt++) {
-        const path = storagePath || `milkyway/${auth.userId}/${Date.now()}-${crypto.randomUUID()}-${name}`;
+        const path = storagePath || `milkyway/${auth.userId}/${Date.now()}-${crypto.randomUUID()}.${extension}`;
         try {
           const { error } = await bucket.upload(path, file, {
             contentType: info.type,
@@ -2018,7 +2038,7 @@ export class ComposeSheet {
         } catch (error) {
           failedPaths.push(path);
           if (attempt + 1 < attempts && retryableStorageError(error)) {
-            console.warn('[compose] transient media upload failure; retrying', { name, attempt: attempt + 1 });
+            console.warn('[compose] transient media upload failure; retrying', { kind: label, attempt: attempt + 1 });
             this.message.textContent = t('postUploadRetrying');
             this.wait.update('publish', t('postUploadRetrying'));
             await new Promise(resolve => setTimeout(resolve, 500 * (2 ** attempt)));
@@ -2029,7 +2049,9 @@ export class ComposeSheet {
             cause: error,
             code: error?.code,
             statusCode: error?.statusCode,
-            publishPhase: `uploading ${name}`,
+            details: error?.details,
+            hint: error?.hint,
+            publishPhase: `uploading ${label}`,
           });
         }
       }
@@ -2039,7 +2061,9 @@ export class ComposeSheet {
         cause: error,
         code: error?.code,
         statusCode: error?.statusCode,
-        publishPhase: `uploading ${name}`,
+        details: error?.details,
+        hint: error?.hint,
+        publishPhase: `uploading ${label}`,
       });
     }
   }
@@ -2070,6 +2094,13 @@ export class ComposeSheet {
     let phase = 'connecting to Supabase';
     try {
       const sb = await supabase();
+      phase = 'verifying signed-in session';
+      const { data: userData, error: sessionError } = await sb.auth.getUser();
+      if (sessionError) throw sessionError;
+      const currentUser = userData?.user;
+      if (!currentUser?.id || currentUser.id !== auth.userId) throw new Error(t('signInToContinue'));
+      phase = 'creating account profile';
+      await ensureUserProfile(sb, currentUser);
       const video = this.files[0]?.kind === 'video';
       phase = 'uploading post media';
       this.wait.update('publish', t('processingMedia'));
@@ -2097,7 +2128,10 @@ export class ComposeSheet {
         media_url = uploaded.url;
         if (posterFile) {
           try { await this.#upload(sb, posterFile, `${uploaded.path}.poster.jpg`); }
-          catch (error) { console.warn('[compose] video poster upload failed; the video will still publish', error); }
+          catch (error) {
+            console.warn('[compose] video poster upload failed; the video will still publish', error);
+            toast(readableError(error, t('postPublishFailed')));
+          }
         }
       } else {
         const uploadedPhotos = await mapConcurrent(this.files, 2, async ({ file }, index) => {
@@ -2109,6 +2143,7 @@ export class ComposeSheet {
             this.#upload(sb, optimized.full),
             optimized.preview ? this.#upload(sb, optimized.preview).catch(error => {
               console.warn('[compose] photo preview upload failed; using the compressed photo in the feed', error);
+              toast(readableError(error, t('postPublishFailed')));
               return null;
             }) : Promise.resolve(null),
           ]);
@@ -2151,7 +2186,9 @@ export class ComposeSheet {
     } catch (error) {
       const failedPhase = error?.publishPhase || phase;
       console.error('[compose] post publication failed', { phase: failedPhase, error });
-      this.message.textContent = publishError(error, failedPhase);
+      const feedback = publishError(error, failedPhase);
+      this.message.textContent = feedback;
+      toast(readableError(error, feedback));
     } finally {
       this.publishing = false;
       this.submit.removeAttribute('aria-busy');

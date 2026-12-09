@@ -128,8 +128,8 @@ test('people search prioritizes new profiles, separates unique handles from name
   assert.doesNotMatch(usernames, /usernameAvailable\(sb,\s*displayName/);
   assert.match(auth, /requestedDisplayName: displayName\.value/);
   assert.match(auth, /full_name: identity\.displayName/);
-  assert.match(auth, /sb\.from\('mw_profiles'\)\.upsert/);
-  assert.match(auth, /profiles\.update\(profile\)/);
+  assert.match(auth, /ensureUserProfile\(sb, data\.user, identity\)/);
+  assert.match(profiles, /profiles\.update\(\{/);
 });
 
 test('sign-in keeps stored sessions, bypasses cached Supabase responses, and distinguishes service errors from offline', () => {
@@ -2601,6 +2601,8 @@ test('signup normalizes email, detects obfuscated duplicates, and returns verifi
   assert.match(auth, /requestedDisplayName: displayName\.value/);
   assert.match(auth, /displayNameFromEmail\(normalizeAuthEmail\(email\.value\)\)/);
   assert.match(auth, /data\.user\?\.id && identity && data\.session/);
+  assert.match(auth, /toast\(detail \|\| authError\(error\)\)/);
+  assert.match(auth, /ensureUserProfile\(sb, data\.user, identity\)/);
   assert.match(network, /export function authCallbackRedirectTo\(\)/);
   assert.match(network, /\?\s*NATIVE_OAUTH_CALLBACK\s*:\s*new URL\('\/milkyway\/', location\.origin\)\.href/);
   assert.match(config, /"com\.masiyatunda\.milkyway:\/\/auth\/callback"/);
@@ -2612,6 +2614,23 @@ test('signup normalizes email, detects obfuscated duplicates, and returns verifi
     assert.match(strings, new RegExp(`${key}:`));
   }
   assert.match(strings, /authEmailNotConfirmed: 'Thibitisha barua pepe/);
+});
+
+test('post publishing verifies the session, ensures a profile, sanitizes uploads, and reports errors', () => {
+  const compose = readFileSync(new URL('../milkyway/app/ui/compose-sheet.js', import.meta.url), 'utf8');
+  const profiles = readFileSync(new URL('../milkyway/app/data/profiles.js', import.meta.url), 'utf8');
+  const signupMigration = readFileSync(new URL('../supabase/migrations/20261124_milkyway_username_privacy_onboarding.sql', import.meta.url), 'utf8');
+  assert.match(profiles, /export async function ensureUserProfile\(sb, user, identity = \{\}\)/);
+  assert.match(profiles, /const fallbackUsername = `member_/);
+  assert.match(profiles, /\.insert\(profile\)/);
+  assert.doesNotMatch(profiles, /\.upsert\(/);
+  assert.match(signupMigration, /create trigger mw_create_auth_profile\s+after insert on auth\.users/i);
+  assert.match(compose, /sb\.auth\.getUser\(\)/);
+  assert.match(compose, /await ensureUserProfile\(sb, currentUser\)/);
+  assert.match(compose, /milkyway\/\$\{auth\.userId\}\/\$\{Date\.now\(\)\}-\$\{crypto\.randomUUID\(\)\}\.\$\{extension\}/);
+  assert.match(compose, /SAFE_MEDIA_EXTENSIONS/);
+  assert.match(compose, /toast\(readableError\(error, feedback\)\)/);
+  assert.ok(compose.indexOf('sb.auth.getUser()') < compose.indexOf('this.#upload(sb, videoFile)'));
 });
 
 test('feed likes and saves require sign-in, send authenticated writes, and preserve failed-write reasons', () => {
