@@ -332,9 +332,17 @@ export async function downloadPostMedia({ url, postId, kind, onProgress } = {}) 
 
   const nativePlugin = androidDownloadBridge();
   if (nativePlugin) {
-    if (typeof nativePlugin.enqueueMediaDownload !== 'function'
-      || typeof nativePlugin.getMediaDownloadStatus !== 'function') throw new Error(t('downloadFailed'));
-    return downloadOnAndroid(nativePlugin, { url: address.href, postId, kind, onProgress });
+    if (typeof nativePlugin.enqueueMediaDownload === 'function'
+      && typeof nativePlugin.getMediaDownloadStatus === 'function') {
+      try {
+        return await downloadOnAndroid(nativePlugin, { url: address.href, postId, kind, onProgress });
+      } catch (error) {
+        if (error?.code === 'DOWNLOAD_PERMISSION_DENIED') throw error;
+        console.warn('[download] native media download failed; opening the source URL in a new tab', error);
+        triggerDirectDownload(address.href);
+        return { direct: true, watermarked: false };
+      }
+    }
   }
 
   const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -355,12 +363,7 @@ export async function downloadPostMedia({ url, postId, kind, onProgress } = {}) 
     try {
       source = await fetchMedia(address.href, onProgress);
     } catch (error) {
-      if (error?.mediaHttpStatus) {
-        const blocked = [401, 403].includes(error.mediaHttpStatus);
-        const code = blocked ? 'DOWNLOAD_BLOCKED' : 'DOWNLOAD_UNAVAILABLE';
-        throw Object.assign(new Error(t(blocked ? 'downloadBlocked' : 'downloadUnavailable')), { code });
-      }
-      console.warn('[download] media fetch unavailable; opening the source URL in a new tab', error);
+      console.warn('[download] media fetch failed; opening the source URL in a new tab', error);
       triggerDirectDownload(address.href);
       return { direct: true, watermarked: false };
     }
@@ -385,7 +388,12 @@ export async function downloadPostMedia({ url, postId, kind, onProgress } = {}) 
     }
     output ||= source;
     const filename = mediaFilename(address.href, output, kind, postId);
-    saveBlob(output, filename);
+    try { saveBlob(output, filename); }
+    catch (error) {
+      console.warn('[download] blob save failed; opening the source URL in a new tab', error);
+      triggerDirectDownload(address.href);
+      return { direct: true, watermarked: false };
+    }
     return { native: false, direct: false, watermarked };
   } finally {
     if (audioContext && audioContext.state !== 'closed') {

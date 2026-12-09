@@ -2635,6 +2635,33 @@ test('Orbit social schema repair matches comment, signal, and save client column
   assert.match(followup, /create policy mw_echoes_delete_own[\s\S]*user_id::text/i);
 });
 
+test('MilkyWay upsert conflict columns are backed by unique database keys', () => {
+  const studio = readFileSync(new URL('../milkyway/app/ui/studio-view.js', import.meta.url), 'utf8');
+  const feed = readFileSync(new URL('../milkyway/app/ui/feed-view.js', import.meta.url), 'utf8');
+  const authSheet = readFileSync(new URL('../milkyway/app/ui/auth-sheet.js', import.meta.url), 'utf8');
+  const main = readFileSync(new URL('../milkyway/app/main.js', import.meta.url), 'utf8');
+  const data = readFileSync(new URL('../milkyway/app/data/feed.js', import.meta.url), 'utf8');
+  const studioSchema = readFileSync(new URL('../supabase/migrations/20261122_milkyway_creator_studio.sql', import.meta.url), 'utf8');
+  const profileKey = readFileSync(new URL('../supabase/migrations/20261227_milkyway_upsert_conflict_keys.sql', import.meta.url), 'utf8');
+  assert.match(studio, /mw_creator_pins'\)\.upsert\([\s\S]*onConflict: 'creator_id'/);
+  assert.match(studioSchema, /mw_creator_pins \([\s\S]*creator_id uuid primary key/i);
+  assert.match(feed, /mw_post_views'\)[\s\S]*\.upsert\([\s\S]*onConflict: 'post_id,viewer_id'/);
+  assert.match(studioSchema, /mw_post_views \([\s\S]*primary key \(post_id, viewer_id\)/i);
+  assert.match(authSheet + main, /onConflict: 'id'/);
+  assert.match(profileKey, /create unique index mw_profiles_id_upsert_key on public\.mw_profiles \(id\)/i);
+  assert.match(data, /mw_follows\?on_conflict=follower_id,following_id/);
+  assert.match(profileKey, /create unique index mw_follows_pair_upsert_key on public\.mw_follows \(follower_id, following_id\)/i);
+});
+
+test('Orbit media taps scope double-tap likes to the same slide and cancel stale taps', () => {
+  const feed = readFileSync(new URL('../milkyway/app/ui/feed-view.js', import.meta.url), 'utf8');
+  assert.match(feed, /this\.pendingMediaTaps = new WeakMap\(\)/);
+  assert.match(feed, /if \(act !== 'media'\) \{\s*const pendingTap = this\.pendingMediaTaps\.get\(slide\)/);
+  assert.match(feed, /pendingTap\?\.postId === post\.id/);
+  assert.match(feed, /if \(slide\._post\?\.id === nextTap\.postId\) this\.#tap\(slide\)/);
+  assert.match(feed, /#release\(slide\) \{\s*clearTimeout\(slide\._controlsTimer\);[\s\S]*pendingMediaTaps\.delete\(slide\)/);
+});
+
 test('Orbit comments allow owners to edit or delete only their own rows', () => {
   const comments = readFileSync(new URL('../milkyway/app/ui/comments-sheet.js', import.meta.url), 'utf8');
   const data = readFileSync(new URL('../milkyway/app/data/comments.js', import.meta.url), 'utf8');
@@ -2666,12 +2693,12 @@ test('Orbit post downloads report progress and use browser or native persistent-
   assert.match(downloader, /VIDEO_WATERMARK_MAX_SECONDS = 180/);
   assert.match(downloader, /triggerDirectDownload\(address\.href/);
   assert.match(downloader, /function triggerDirectDownload\(url\)[\s\S]*link\.target = '_blank';[\s\S]*link\.rel = 'noopener noreferrer';[\s\S]*link\.click\(\)/);
+  assert.match(downloader, /catch \(error\) \{\s*console\.warn\('\[download\] media fetch failed; opening the source URL in a new tab', error\);\s*triggerDirectDownload\(address\.href\);/);
+  assert.match(downloader, /saveBlob\(output, filename\)[\s\S]*catch \(error\) \{[\s\S]*triggerDirectDownload\(address\.href\);/);
   assert.match(downloader, /link\.download = filename/);
   assert.doesNotMatch(downloader, /searchParams\.set\('download', filename\)/);
   assert.match(downloader, /enqueueMediaDownload/);
   assert.match(downloader, /getMediaDownloadStatus/);
-  assert.match(downloader, /DOWNLOAD_BLOCKED/);
-  assert.match(downloader, /DOWNLOAD_UNAVAILABLE/);
   assert.match(feedView, /DOWNLOAD_PERMISSION_DENIED/);
   assert.match(downloader, /output \|\|= source/);
   assert.match(styles, /\.rail-btn\.rail-download\.downloading/);

@@ -544,6 +544,19 @@ select public.mw_repair_add('mw_follow_notifications', 'actor_id', 'uuid referen
 select public.mw_repair_add('mw_follow_notifications', 'actor_name', 'text not null default ''MilkyWay''', 'text not null default ''MilkyWay''');
 select public.mw_repair_add('mw_follow_notifications', 'created_at', 'timestamptz not null default now()', 'timestamptz not null default now()');
 select public.mw_repair_key('mw_follow_notifications', array['id']);
+-- mw_echoes
+select public.mw_repair_add('mw_echoes', 'id', 'uuid default gen_random_uuid()', 'uuid default gen_random_uuid()');
+select public.mw_repair_add('mw_echoes', 'post_id', 'uuid references public.mw_posts(id) on delete cascade', 'uuid');
+select public.mw_repair_add('mw_echoes', 'user_id', 'uuid not null default auth.uid() references auth.users(id) on delete cascade', 'uuid not null default auth.uid()');
+select public.mw_repair_add('mw_echoes', 'author_name', 'text not null default ''MilkyWay''', 'text not null default ''MilkyWay''');
+select public.mw_repair_add('mw_echoes', 'body', 'text not null default ''''', 'text not null default ''''');
+select public.mw_repair_add('mw_echoes', 'created_at', 'timestamptz not null default now()', 'timestamptz not null default now()');
+select public.mw_repair_key('mw_echoes', array['id']);
+-- mw_signals
+select public.mw_repair_add('mw_signals', 'post_id', 'uuid references public.mw_posts(id) on delete cascade', 'uuid');
+select public.mw_repair_add('mw_signals', 'user_id', 'uuid not null default auth.uid() references auth.users(id) on delete cascade', 'uuid not null default auth.uid()');
+select public.mw_repair_add('mw_signals', 'kind', 'text not null default ''light''', 'text not null default ''light''');
+select public.mw_repair_add('mw_signals', 'created_at', 'timestamptz not null default now()', 'timestamptz not null default now()');
 -- The live-session table is provisioned separately from this migration set.
 select public.mw_repair_add('mw_video_live_sessions', 'host_name', 'text', 'text');
 select public.mw_repair_add('mw_video_live_sessions', 'is_live', 'boolean', 'boolean');
@@ -606,6 +619,8 @@ select public.mw_repair_relax('mw_fcm_devices', array['token', 'user_id', 'platf
 select public.mw_repair_relax('mw_dm_ephemeral_payloads', array['id', 'message_id', 'group_id', 'body', 'bucket', 'object_path', 'content_type', 'metadata', 'created_at']);
 select public.mw_repair_relax('mw_dm_group_reads', array['group_id', 'user_id', 'read_at']);
 select public.mw_repair_relax('mw_follow_notifications', array['id', 'recipient_id', 'actor_id', 'actor_name', 'created_at']);
+select public.mw_repair_relax('mw_echoes', array['id', 'post_id', 'user_id', 'author_name', 'body', 'created_at']);
+select public.mw_repair_relax('mw_signals', array['post_id', 'user_id', 'kind', 'created_at']);
 
 -- ===============================================================================================================
 -- supabase/migrations/20261001_milkyway_dm_core.sql
@@ -7401,6 +7416,207 @@ begin
   end if;
 end
 $$;
+notify pgrst, 'reload schema';
+
+-- ===============================================================================================================
+-- supabase/migrations/20261225_milkyway_orbit_social_schema.sql
+-- ===============================================================================================================
+-- Repair the Orbit comments, likes and saved-post tables used by the web and API clients.
+create extension if not exists pgcrypto;
+
+create table if not exists public.mw_echoes (
+  id uuid primary key default gen_random_uuid(),
+  post_id uuid not null references public.mw_posts(id) on delete cascade,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  author_name text not null default 'MilkyWay',
+  body text not null default '',
+  created_at timestamptz not null default now()
+);
+alter table public.mw_echoes add column if not exists id uuid default gen_random_uuid();
+alter table public.mw_echoes add column if not exists post_id uuid references public.mw_posts(id) on delete cascade;
+alter table public.mw_echoes add column if not exists user_id uuid default auth.uid() references auth.users(id) on delete cascade;
+alter table public.mw_echoes add column if not exists author_name text not null default 'MilkyWay';
+alter table public.mw_echoes add column if not exists body text not null default '';
+alter table public.mw_echoes add column if not exists created_at timestamptz not null default now();
+update public.mw_echoes set id = gen_random_uuid() where id is null;
+with duplicates as (
+  select ctid, row_number() over (partition by id order by created_at nulls last, ctid) as duplicate_number
+  from public.mw_echoes
+  where id is not null
+)
+update public.mw_echoes as echo
+set id = gen_random_uuid()
+from duplicates
+where echo.ctid = duplicates.ctid and duplicates.duplicate_number > 1;
+alter table public.mw_echoes alter column id set default gen_random_uuid();
+alter table public.mw_echoes alter column id set not null;
+create unique index if not exists mw_echoes_id_key on public.mw_echoes (id);
+create index if not exists mw_echoes_post_created_idx on public.mw_echoes (post_id, created_at desc);
+
+create table if not exists public.mw_signals (
+  post_id uuid not null references public.mw_posts(id) on delete cascade,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  kind text not null default 'light',
+  created_at timestamptz not null default now()
+);
+alter table public.mw_signals add column if not exists post_id uuid references public.mw_posts(id) on delete cascade;
+alter table public.mw_signals add column if not exists user_id uuid default auth.uid() references auth.users(id) on delete cascade;
+alter table public.mw_signals add column if not exists kind text not null default 'light';
+alter table public.mw_signals add column if not exists created_at timestamptz not null default now();
+delete from public.mw_signals as older
+using public.mw_signals as newer
+where older.ctid < newer.ctid
+  and older.post_id = newer.post_id
+  and older.user_id = newer.user_id
+  and older.kind = newer.kind;
+create unique index if not exists mw_signals_post_user_kind_key on public.mw_signals (post_id, user_id, kind);
+create index if not exists mw_signals_post_kind_idx on public.mw_signals (post_id, kind);
+
+create table if not exists public.mw_saves (
+  post_id uuid not null references public.mw_posts(id) on delete cascade,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+alter table public.mw_saves add column if not exists post_id uuid references public.mw_posts(id) on delete cascade;
+alter table public.mw_saves add column if not exists user_id uuid default auth.uid() references auth.users(id) on delete cascade;
+alter table public.mw_saves add column if not exists created_at timestamptz not null default now();
+delete from public.mw_saves as older
+using public.mw_saves as newer
+where older.ctid < newer.ctid
+  and older.post_id = newer.post_id
+  and older.user_id = newer.user_id;
+create unique index if not exists mw_saves_post_user_key on public.mw_saves (post_id, user_id);
+create index if not exists mw_saves_user_idx on public.mw_saves (user_id, created_at desc);
+
+do $$
+declare existing_policy record;
+begin
+  for existing_policy in
+    select tablename, policyname
+    from pg_policies
+    where schemaname = 'public'
+      and tablename in ('mw_echoes', 'mw_signals', 'mw_saves')
+  loop
+    execute format('drop policy if exists %I on public.%I', existing_policy.policyname, existing_policy.tablename);
+  end loop;
+end
+$$;
+
+alter table public.mw_echoes enable row level security;
+create policy mw_echoes_select_visible on public.mw_echoes
+  for select to anon, authenticated
+  using (exists (select 1 from public.mw_posts p where p.id = mw_echoes.post_id));
+create policy mw_echoes_insert_own on public.mw_echoes
+  for insert to authenticated
+  with check (
+    user_id::text = (select auth.uid())::text
+    and exists (select 1 from public.mw_posts p where p.id = mw_echoes.post_id)
+  );
+grant select on public.mw_echoes to anon, authenticated;
+grant insert on public.mw_echoes to authenticated;
+
+alter table public.mw_signals enable row level security;
+create policy mw_signals_select_visible on public.mw_signals
+  for select to anon, authenticated
+  using (exists (select 1 from public.mw_posts p where p.id = mw_signals.post_id));
+create policy mw_signals_insert_own on public.mw_signals
+  for insert to authenticated
+  with check (
+    user_id::text = (select auth.uid())::text
+    and exists (select 1 from public.mw_posts p where p.id = mw_signals.post_id)
+  );
+create policy mw_signals_delete_own on public.mw_signals
+  for delete to authenticated
+  using (user_id::text = (select auth.uid())::text);
+grant select on public.mw_signals to anon, authenticated;
+grant insert, delete on public.mw_signals to authenticated;
+
+alter table public.mw_saves enable row level security;
+create policy mw_saves_select_own on public.mw_saves
+  for select to authenticated using (user_id::text = (select auth.uid())::text);
+create policy mw_saves_insert_own on public.mw_saves
+  for insert to authenticated with check (user_id::text = (select auth.uid())::text);
+create policy mw_saves_update_own on public.mw_saves
+  for update to authenticated
+  using (user_id::text = (select auth.uid())::text)
+  with check (user_id::text = (select auth.uid())::text);
+create policy mw_saves_delete_own on public.mw_saves
+  for delete to authenticated using (user_id::text = (select auth.uid())::text);
+revoke all on public.mw_saves from anon;
+grant select, insert, update, delete on public.mw_saves to authenticated;
+
+notify pgrst, 'reload schema';
+
+-- ===============================================================================================================
+-- supabase/migrations/20261226_milkyway_echoes_edit_signals_user_id.sql
+-- ===============================================================================================================
+alter table public.mw_signals
+  add column if not exists user_id uuid default auth.uid() references auth.users(id) on delete cascade;
+alter table public.mw_signals
+  alter column user_id set default auth.uid();
+
+alter table public.mw_echoes enable row level security;
+drop policy if exists mw_echoes_update_own on public.mw_echoes;
+create policy mw_echoes_update_own on public.mw_echoes
+  for update to authenticated
+  using (user_id::text = (select auth.uid())::text)
+  with check (user_id::text = (select auth.uid())::text);
+drop policy if exists mw_echoes_delete_own on public.mw_echoes;
+create policy mw_echoes_delete_own on public.mw_echoes
+  for delete to authenticated
+  using (user_id::text = (select auth.uid())::text);
+grant update (body), delete on public.mw_echoes to authenticated;
+
+notify pgrst, 'reload schema';
+
+-- ===============================================================================================================
+-- supabase/migrations/20261227_milkyway_upsert_conflict_keys.sql
+-- ===============================================================================================================
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_index as index_info
+    join pg_attribute as follower_column
+      on follower_column.attrelid = index_info.indrelid
+      and follower_column.attname = 'follower_id'
+      and not follower_column.attisdropped
+    join pg_attribute as following_column
+      on following_column.attrelid = index_info.indrelid
+      and following_column.attname = 'following_id'
+      and not following_column.attisdropped
+    where index_info.indrelid = 'public.mw_follows'::regclass
+      and index_info.indisunique
+      and index_info.indisvalid
+      and index_info.indpred is null
+      and index_info.indnkeyatts = 2
+      and (
+        (index_info.indkey[0] = follower_column.attnum and index_info.indkey[1] = following_column.attnum)
+        or (index_info.indkey[0] = following_column.attnum and index_info.indkey[1] = follower_column.attnum)
+      )
+  ) then
+    create unique index mw_follows_pair_upsert_key on public.mw_follows (follower_id, following_id);
+  end if;
+
+  if not exists (
+    select 1
+    from pg_index as index_info
+    join pg_attribute as column_info
+      on column_info.attrelid = index_info.indrelid
+      and column_info.attname = 'id'
+      and not column_info.attisdropped
+    where index_info.indrelid = 'public.mw_profiles'::regclass
+      and index_info.indisunique
+      and index_info.indisvalid
+      and index_info.indpred is null
+      and index_info.indnkeyatts = 1
+      and index_info.indkey[0] = column_info.attnum
+  ) then
+    create unique index mw_profiles_id_upsert_key on public.mw_profiles (id);
+  end if;
+end
+$$;
+
 notify pgrst, 'reload schema';
 
 -- ---------------------------------------------------------------------------------------------------------------

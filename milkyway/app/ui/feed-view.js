@@ -60,6 +60,7 @@ export class FeedView {
     this.statusKind = null;
     this.statusSuppressed = false;
     this.downloadStates = new Map();
+    this.pendingMediaTaps = new WeakMap();
     this.status = h('div', { class: 'feed-status', hidden: true });
     this.surface = h('div', { class: 'feed-pager', tabindex: '0', 'aria-roledescription': 'carousel', 'aria-label': 'Feed' });
     root.append(this.surface, this.status);
@@ -693,6 +694,9 @@ export class FeedView {
 
   #release(slide) {
     clearTimeout(slide._controlsTimer);
+    const pendingTap = this.pendingMediaTaps.get(slide);
+    if (pendingTap) clearTimeout(pendingTap.timer);
+    this.pendingMediaTaps.delete(slide);
     slide.classList.remove('controls-visible', 'controls-seeking');
     playback.source(slide._refs.video, null, 99);
     if (device.lowEnd) slide._refs.img.removeAttribute('src');
@@ -720,13 +724,17 @@ export class FeedView {
 
   // ---- Interaction -----------------------------------------------------------------------------------------
   #bindEvents() {
-    let lastTap = 0, tapTimer = 0;
     this.surface.addEventListener('click', event => {
       const target = event.target.closest('[data-act]');
       const slide = event.target.closest('.slide');
       const post = slide?._post;
       if (!target || !post) return;
       const act = target.dataset.act;
+      if (act !== 'media') {
+        const pendingTap = this.pendingMediaTaps.get(slide);
+        if (pendingTap) clearTimeout(pendingTap.timer);
+        this.pendingMediaTaps.delete(slide);
+      }
       if (post.public_post) {
         if (act === 'profile') {
           event.stopPropagation();
@@ -766,15 +774,22 @@ export class FeedView {
         return;
       }
       if (act === 'media') {
-        const now = event.timeStamp;
-        if (now - lastTap < DOUBLE_TAP_MS) {
-          clearTimeout(tapTimer); lastTap = 0;
+        const pendingTap = this.pendingMediaTaps.get(slide);
+        if (pendingTap?.postId === post.id && event.timeStamp - pendingTap.at < DOUBLE_TAP_MS) {
+          clearTimeout(pendingTap.timer);
+          this.pendingMediaTaps.delete(slide);
           this.#burst(slide, event.clientX, event.clientY);
           if (!post.liked) this.#like(post, true);
           return;
         }
-        lastTap = now;
-        tapTimer = setTimeout(() => this.#tap(slide), DOUBLE_TAP_MS);
+        if (pendingTap) clearTimeout(pendingTap.timer);
+        const nextTap = { at: event.timeStamp, postId: post.id, timer: null };
+        nextTap.timer = setTimeout(() => {
+          if (this.pendingMediaTaps.get(slide) !== nextTap) return;
+          this.pendingMediaTaps.delete(slide);
+          if (slide._post?.id === nextTap.postId) this.#tap(slide);
+        }, DOUBLE_TAP_MS);
+        this.pendingMediaTaps.set(slide, nextTap);
         return;
       }
       event.stopPropagation();
