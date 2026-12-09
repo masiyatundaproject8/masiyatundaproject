@@ -2697,6 +2697,8 @@ test('Orbit social schema repair matches comment, signal, and save client column
 test('mw_signals writes include the authenticated sender and user IDs', () => {
   const feed = readFileSync(new URL('../milkyway/app/data/feed.js', import.meta.url), 'utf8');
   const migration = readFileSync(new URL('../supabase/migrations/20261227_milkyway_signals_sender_id.sql', import.meta.url), 'utf8');
+  const repair = readFileSync(new URL('../supabase/milkyway-schema-repair.sql', import.meta.url), 'utf8');
+  const bootstrap = readFileSync(new URL('../supabase/milkyway-new-project-bootstrap.sql', import.meta.url), 'utf8');
   assert.match(feed, /const currentUserId = auth\.userId;[\s\S]*if \(!currentUserId \|\| currentUserId !== op\.user\)/);
   assert.match(feed, /body: \{ post_id: op\.post, sender_id: currentUserId, user_id: currentUserId, kind: 'light' \}/);
   assert.match(feed, /if \(!auth\.userId\) \{\s*toast\(t\('signInToContinue'\)\)/);
@@ -2704,6 +2706,10 @@ test('mw_signals writes include the authenticated sender and user IDs', () => {
   assert.match(migration, /sender_id::text = \(select auth\.uid\(\)\)::text/);
   assert.match(migration, /user_id::text = \(select auth\.uid\(\)\)::text/);
   assert.match(migration, /notify pgrst, 'reload schema'/i);
+  for (const sql of [repair, bootstrap]) {
+    assert.match(sql, /alter column sender_id set not null/i);
+    assert.match(sql, /sender_id::text = \(select auth\.uid\(\)\)::text/i);
+  }
 });
 
 test('MilkyWay upsert conflict columns are backed by unique database keys', () => {
