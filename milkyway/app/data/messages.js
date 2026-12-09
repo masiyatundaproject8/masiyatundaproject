@@ -122,7 +122,10 @@ export async function sendDirectMedia(peer, { file, noteType = '', viewOnce = fa
   const messageType = noteType || uploaded.messageType;
   const labels = { image: 'Photo', video: 'Video', audio: 'Audio', voice_note: 'Voice note', video_note: 'Video note' };
   const metadata = noteType === 'voice_note'
-    ? { waveform: peaks.slice(0, 120), ...(walkie ? { walkie: true, duration } : {}) }
+    ? {
+      waveform: peaks.slice(0, 120),
+      ...(walkie ? { walkie: true, duration, storage_bucket: uploaded.bucket, storage_path: uploaded.path } : {}),
+    }
     : {};
   try {
     let message;

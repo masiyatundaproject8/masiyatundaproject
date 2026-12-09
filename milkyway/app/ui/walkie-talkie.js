@@ -1,18 +1,29 @@
 // A persistent, realtime push-to-talk room for direct conversations and groups.
 import { inbox } from '../data/chats.js';
-import { loadThread, onMessage, sendDirectMedia } from '../data/messages.js';
+import { deleteForEveryone, loadThread, onMessage, sendDirectMedia } from '../data/messages.js';
 import { auth } from '../core/net.js';
 import { bus } from '../core/events.js';
 import { profiles } from '../data/profiles.js';
 import {
-  downloadGroupWalkie, isActiveGroupMember, loadGroups, loadGroupWalkieHistory, onGroupMessage, sendGroupWalkie,
+  deleteGroupMessage, downloadGroupWalkie, isActiveGroupMember, loadGroups, loadGroupWalkieHistory, onGroupMessage, sendGroupWalkie,
 } from '../data/groups.js';
 import { t } from '../core/i18n.js';
 import { formatDateTime, h, toast } from './dom.js';
+import { removeChatMedia, removeGroupWalkieMedia } from '../data/chat-media.js';
 
 const micIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.93V21h2v-3.07A7 7 0 0 0 19 11z"/></svg>';
 const MAX_RECORDING_MS = 180_000;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const directMediaPath = message => {
+  const marker = '/storage/v1/object/public/portfolio/';
+  try {
+    const url = new URL(message?.media_url);
+    const start = url.pathname.indexOf(marker);
+    return start < 0 ? '' : decodeURIComponent(url.pathname.slice(start + marker.length));
+  } catch {
+    return '';
+  }
+};
 
 function audioMimeType() {
   if (typeof MediaRecorder !== 'function') return '';
@@ -46,8 +57,10 @@ export class WalkieTalkieView {
     this.recordingStarting = false;
     this.recording = null;
     this.releaseRequested = false;
+    this.pointerId = null;
     this.sending = false;
     this.lastHoldEvent = 0;
+    this.lastTouchEvent = 0;
     this.groupUnsubscribe = null;
     this.directUnsubscribe = null;
     this.messages = new Map();
@@ -86,24 +99,31 @@ export class WalkieTalkieView {
     }, h('span', {}, t('holdToTalk')));
     this.button.addEventListener('pointerdown', event => {
       if (event.button !== undefined && event.button !== 0) return;
+      if (this.pointerId !== null) return;
       event.preventDefault();
       this.lastHoldEvent = Date.now();
       this.pointerId = event.pointerId;
-      this.button.setPointerCapture?.(event.pointerId);
+      try {
+        this.button.setPointerCapture?.(event.pointerId);
+      } catch (error) {
+        console.warn('[walkie] pointer capture unavailable; release tracking remains active', error);
+      }
       this.#startHold();
     });
-    this.button.addEventListener('pointerup', event => {
-      if (event.pointerId !== this.pointerId) return;
-      event.preventDefault();
-      this.pointerId = null;
-      this.lastHoldEvent = Date.now();
-      this.#endHold();
+    this.button.addEventListener('contextmenu', event => event.preventDefault());
+    this.button.addEventListener('pointerup', event => this.#releasePointer(event));
+    this.button.addEventListener('pointercancel', event => this.#cancelPointer(event));
+    this.button.addEventListener('pointerleave', event => {
+      if (event.pointerId !== this.pointerId || this.button.hasPointerCapture?.(event.pointerId)) return;
+      try {
+        this.button.setPointerCapture?.(event.pointerId);
+      } catch (error) {
+        console.warn('[walkie] pointer left the button; global release tracking remains active', error);
+      }
     });
-    this.button.addEventListener('pointercancel', event => {
-      if (event.pointerId !== this.pointerId) return;
-      this.pointerId = null;
-      this.cancelRecording();
-    });
+    addEventListener('pointerup', event => this.#releasePointer(event), true);
+    addEventListener('pointercancel', event => this.#cancelPointer(event), true);
+    if (typeof window.PointerEvent !== 'function') this.#bindLegacyPressEvents();
     this.button.addEventListener('keydown', event => {
       if (![' ', 'Enter'].includes(event.key) || event.repeat) return;
       event.preventDefault();
@@ -474,7 +494,15 @@ export class WalkieTalkieView {
         h('div', { class: 'walkie-sender-line' }, sender, handle),
         meta),
       h('div', { class: 'walkie-player-row' }, play, wave,
-        h('span', { class: 'walkie-current-time' }, formatDuration(message.duration))),
+        h('span', { class: 'walkie-current-time' }, formatDuration(message.duration)),
+        ...(own ? [h('button', {
+          class: 'walkie-delete',
+          type: 'button',
+          'aria-label': t('deleteMessage'),
+          title: t('deleteMessage'),
+          onclick: event => this.#deleteTransmission(message, event.currentTarget),
+        }, h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' },
+          h('path', { d: 'M8 3h8l1 2h4v2H3V5h4l1-2zm-3 6h14l-1 12H6L5 9zm4 2v8h2v-8H9zm4 0v8h2v-8h-2z' })))] : [])),
       audio);
     this.cards.set(String(message.id), { audio, button: play, wave, sender, handle, message });
     return card;
@@ -516,6 +544,63 @@ export class WalkieTalkieView {
     }
   }
 
+  async #deleteTransmission(message, button) {
+    if (message.sender_id !== auth.userId) {
+      toast(t('walkieDeleteFailed'));
+      return;
+    }
+    if (!confirm(t('walkieDeleteConfirm'))) return;
+
+    button.disabled = true;
+    const id = String(message.id);
+    const [type, conversation] = this.target.value.split(':', 2);
+    const groupPath = message.media_metadata?.storage_path;
+    const expectedGroupPath = `${conversation}/${auth.userId}/${id}`;
+    const dmPath = message.media_metadata?.storage_path || directMediaPath(message);
+    const expectedDmPrefix = `milkyway/${auth.userId}/dm/${id}-`;
+    let removeAudio = null;
+
+    try {
+      if (type === 'group' && message.group_id === conversation) {
+        await deleteGroupMessage(conversation, id);
+        if (groupPath === expectedGroupPath) removeAudio = () => removeGroupWalkieMedia(groupPath);
+      } else if (type === 'dm' && message.receiver_id === conversation) {
+        await deleteForEveryone(id);
+        if (dmPath.startsWith(expectedDmPrefix)) {
+          removeAudio = () => removeChatMedia({ bucket: 'portfolio', path: dmPath });
+        }
+      } else {
+        throw new Error(t('walkieDeleteFailed'));
+      }
+
+      this.cards.get(id)?.audio.pause();
+      this.messages.delete(id);
+      const playbackUrl = this.playbackUrls.get(id);
+      if (playbackUrl) URL.revokeObjectURL(playbackUrl);
+      this.playbackUrls.delete(id);
+      if (this.queuedPlayback === id) {
+        this.queuedPlayback = null;
+        this.unlockAudio.hidden = true;
+      }
+      this.#renderFeed();
+
+      if (removeAudio) {
+        try {
+          await removeAudio();
+        } catch (error) {
+          console.warn('[walkie] transmission was deleted but its audio file could not be removed', error);
+          toast(t('walkieDeleteCleanupFailed'));
+          return;
+        }
+      }
+      toast(t('walkieDeleted'));
+    } catch (error) {
+      toast(error?.message || t('walkieDeleteFailed'));
+    } finally {
+      if (button.isConnected) button.disabled = false;
+    }
+  }
+
   #resumeQueuedPlayback() {
     const id = this.queuedPlayback;
     const card = this.cards.get(String(id));
@@ -537,6 +622,53 @@ export class WalkieTalkieView {
     this.status.textContent = message || '';
   }
 
+  #releasePointer(event) {
+    if (event.pointerId !== this.pointerId) return;
+    event.preventDefault();
+    this.pointerId = null;
+    this.lastHoldEvent = Date.now();
+    this.#endHold();
+  }
+
+  #cancelPointer(event) {
+    if (event.pointerId !== this.pointerId) return;
+    this.pointerId = null;
+    this.cancelRecording();
+  }
+
+  #bindLegacyPressEvents() {
+    this.button.addEventListener('touchstart', event => this.#beginLegacyPress(event, 'touch'), { passive: false });
+    addEventListener('touchend', event => this.#endLegacyPress(event, 'touch'), { passive: false });
+    addEventListener('touchcancel', event => this.#cancelLegacyPress(event, 'touch'), { passive: false });
+    this.button.addEventListener('mousedown', event => this.#beginLegacyPress(event, 'mouse'));
+    addEventListener('mouseup', event => this.#endLegacyPress(event, 'mouse'));
+  }
+
+  #beginLegacyPress(event, pointerType) {
+    if (pointerType === 'mouse' && (event.button !== 0 || Date.now() - this.lastTouchEvent < 800)) return;
+    if (this.pointerId !== null) return;
+    event.preventDefault();
+    if (pointerType === 'touch') this.lastTouchEvent = Date.now();
+    this.pointerId = pointerType;
+    this.lastHoldEvent = Date.now();
+    this.#startHold();
+  }
+
+  #endLegacyPress(event, pointerType) {
+    if (this.pointerId !== pointerType) return;
+    event.preventDefault();
+    this.pointerId = null;
+    this.lastHoldEvent = Date.now();
+    this.#endHold();
+  }
+
+  #cancelLegacyPress(event, pointerType) {
+    if (this.pointerId !== pointerType) return;
+    event.preventDefault();
+    this.pointerId = null;
+    this.cancelRecording();
+  }
+
   #setActiveSpeaker(message) {
     const profile = profiles.peek(message?.sender_id) || {};
     const speaker = message?.sender_id === auth.userId ? t('you') : profile.name || 'MilkyWay';
@@ -546,7 +678,7 @@ export class WalkieTalkieView {
   #updateControls() {
     const locked = this.recordingStarting || Boolean(this.recording) || this.sending;
     this.target.disabled = locked;
-    this.button.disabled = !auth.signedIn() || !this.target.value || this.sending
+    this.button.disabled = !auth.signedIn() || this.sending
       || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder !== 'function';
   }
 
@@ -557,12 +689,18 @@ export class WalkieTalkieView {
       return;
     }
     if (!this.target.value) {
-      this.#setStatus(t('noWalkieTargets'));
+      this.#setStatus(t('walkieChooseBeforeTalk'));
+      toast(t('walkieChooseBeforeTalk'));
       this.target.focus();
       return;
     }
     const [type, id] = this.target.value.split(':', 2);
-    if (!id || !['dm', 'group'].includes(type)) return;
+    if (!id || !['dm', 'group'].includes(type)) {
+      this.#setStatus(t('walkieChooseBeforeTalk'));
+      toast(t('walkieChooseBeforeTalk'));
+      this.target.focus();
+      return;
+    }
     const generation = ++this.captureGeneration;
     this.recordingStarting = true;
     this.releaseRequested = false;

@@ -566,6 +566,7 @@ test('DM media notes include private one-view storage and recording controls', (
 test('Walkie-Talkie page keeps push-to-talk, realtime history and replay in one protected view', () => {
   const walkie = readFileSync(new URL('../milkyway/app/ui/walkie-talkie.js', import.meta.url), 'utf8');
   const groups = readFileSync(new URL('../milkyway/app/data/groups.js', import.meta.url), 'utf8');
+  const messages = readFileSync(new URL('../milkyway/app/data/messages.js', import.meta.url), 'utf8');
   const main = readFileSync(new URL('../milkyway/app/main.js', import.meta.url), 'utf8');
   const shell = readFileSync(new URL('../milkyway/index.html', import.meta.url), 'utf8');
   const composer = readFileSync(new URL('../milkyway/app/ui/chat-composer.js', import.meta.url), 'utf8');
@@ -573,6 +574,26 @@ test('Walkie-Talkie page keeps push-to-talk, realtime history and replay in one 
   const inbox = readFileSync(new URL('../milkyway/app/ui/inbox-view.js', import.meta.url), 'utf8');
   assert.match(walkie, /pointerdown/);
   assert.match(walkie, /pointerup/);
+  assert.match(walkie, /pointercancel/);
+  assert.match(walkie, /pointerleave/);
+  assert.match(walkie, /addEventListener\('contextmenu', event => event\.preventDefault\(\)\)/);
+  assert.match(walkie, /#bindLegacyPressEvents/);
+  assert.match(walkie, /walkieChooseBeforeTalk/);
+  assert.match(walkie, /this\.button\.disabled = !auth\.signedIn\(\) \|\| this\.sending/);
+  assert.match(walkie, /onchange: \(\) => this\.#selectionChanged\(\)/);
+  assert.match(walkie, /this\.autoPlay\.addEventListener\('change'/);
+  assert.match(walkie, /'data-nav': 'home'/);
+  assert.match(walkie, /class: 'walkie-active-label'[\s\S]*this\.button/);
+  assert.match(walkie, /#deleteTransmission/);
+  assert.match(walkie, /\.\.\.\(own \? \[h\('button', \{\s*class: 'walkie-delete'/);
+  assert.match(walkie, /if \(message\.sender_id !== auth\.userId\)/);
+  assert.match(walkie, /if \(!confirm\(t\('walkieDeleteConfirm'\)\)\) return;/);
+  assert.match(walkie, /await deleteForEveryone\(id\)/);
+  assert.match(walkie, /await deleteGroupMessage\(conversation, id\)/);
+  assert.match(walkie, /removeChatMedia/);
+  assert.match(walkie, /removeGroupWalkieMedia/);
+  assert.match(walkie, /this\.messages\.delete\(id\);[\s\S]*this\.#renderFeed\(\)/);
+  assert.match(messages, /storage_bucket: uploaded\.bucket, storage_path: uploaded\.path/);
   assert.match(walkie, /sendDirectMedia/);
   assert.match(walkie, /sendGroupWalkie/);
   assert.match(walkie, /loadGroupWalkieHistory/);
@@ -593,8 +614,11 @@ test('Walkie-Talkie page keeps push-to-talk, realtime history and replay in one 
   assert.match(composer, /chat-video-note/);
   assert.match(styles, /\.dm-composer-actions \.chat-video-note \{[^}]*#c92f50/);
   assert.match(styles, /\.walkie-view \{/);
+  assert.match(styles, /\.walkie-header \{ position: relative; z-index: 3/);
+  assert.match(styles, /\.walkie-channel-card \{ z-index: 2/);
   assert.match(styles, /grid-template-columns: repeat\(6, minmax\(0, 1fr\)\)/);
-  assert.match(styles, /\.walkie-talk-button/);
+  assert.match(styles, /\.walkie-talk-button \{[^}]*min-height: min\(190px, 50vw\)[^}]*touch-action: none[^}]*user-select: none[^}]*-webkit-user-select: none[^}]*-webkit-touch-callout: none/);
+  assert.match(styles, /\.walkie-delete \{[^}]*width: 34px/);
 });
 
 test('Group Walkie audio is membership-authorized and stored privately', () => {
