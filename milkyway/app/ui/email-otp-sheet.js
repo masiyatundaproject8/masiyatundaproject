@@ -94,14 +94,17 @@ export class EmailOtpSheet {
     });
   }
 
-  async open() {
-    if (this.sheet.isOpen && this.state) return true;
+  async open({ message = '' } = {}) {
+    if (this.sheet.isOpen && this.state) {
+      if (message) this.message.textContent = String(message);
+      return true;
+    }
     const pending = getPendingEmailOtp();
     if (!pending) return false;
     this.state = pending;
     this.address.textContent = pending.email;
     this.copy.textContent = t('emailOtpInstructions');
-    this.message.textContent = '';
+    this.message.textContent = String(message || '');
     this.code.value = '';
     this.#startCooldown();
     this.sheet.open();
@@ -135,7 +138,7 @@ export class EmailOtpSheet {
         code: error?.code || error?.error_code || '',
         status: error?.status || 0,
       });
-      this.message.textContent = authErrorMessage(error);
+      if (!this.message.textContent) this.message.textContent = authErrorMessage(error);
     }
   }
 
@@ -258,6 +261,8 @@ export class EmailOtpSheet {
     this.#setBusy(true);
     this.message.textContent = t('loading');
     try {
+      this.state = updatePendingEmailOtp({ resendAvailableAt: Date.now() + RESEND_COOLDOWN_MS });
+      this.#startCooldown();
       this.client ||= await supabase();
       const { error } = await this.client.auth.resend({
         type: 'signup',
@@ -265,15 +270,13 @@ export class EmailOtpSheet {
         options: { emailRedirectTo: authCallbackRedirectTo() },
       });
       if (error) throw error;
-      this.state = updatePendingEmailOtp({ resendAvailableAt: Date.now() + RESEND_COOLDOWN_MS });
       this.message.textContent = t('emailOtpResent');
-      this.#startCooldown();
     } catch (error) {
       console.warn('[auth] email OTP could not be resent', {
         code: error?.code || error?.error_code || '',
         status: error?.status || 0,
       });
-      this.message.textContent = authErrorMessage(error);
+      this.message.textContent = String(error?.message || authErrorMessage(error));
     } finally {
       this.busy = false;
       this.#setBusy(false);

@@ -9,9 +9,10 @@ import { displayNameFromEmail, registrationIdentity, uniqueUsername } from '../d
 import { ensureUserProfile } from '../data/profiles.js';
 import { EmailActionSheet } from './email-action-sheet.js';
 import { ForgotPasswordSheet } from './forgot-password-sheet.js';
-import { clearPendingEmailOtp, savePendingEmailOtp } from '../core/pending-email-otp.js';
+import { clearPendingEmailOtp, savePendingEmailOtp, updatePendingEmailOtp } from '../core/pending-email-otp.js';
 
 let nextAuthNoticeId = 0;
+const EMAIL_OTP_COOLDOWN_MS = 60_000;
 
 function passwordControl(input) {
   const toggle = h('button', {
@@ -31,6 +32,13 @@ function passwordControl(input) {
 
 function authError(error) {
   return authErrorMessage(error);
+}
+
+function isEmailAlreadyConfirmedError(error) {
+  const code = String(error?.code || error?.error_code || '').toLowerCase();
+  const message = String(error?.message || '');
+  return ['email_already_confirmed', 'email_confirmed', 'email_exists'].includes(code)
+    || /email(?: address)? already confirmed|email already verified|user already registered/i.test(message);
 }
 
 function fieldError(input) {
@@ -163,6 +171,36 @@ export class AuthSheet {
     const showAuthNotice = (notice, onAccept, acceptLabel = 'authTryAgain') => {
       message.textContent = '';
       authNoticeSheet.open(notice, { onAccept, acceptLabel });
+    };
+    const openPendingSignupOtp = async () => {
+      try {
+        const sb = await supabase();
+        updatePendingEmailOtp({ resendAvailableAt: Date.now() + EMAIL_OTP_COOLDOWN_MS });
+        const { error } = await sb.auth.resend({
+          type: 'signup',
+          email: normalizeAuthEmail(email.value),
+          options: { emailRedirectTo: authCallbackRedirectTo() },
+        });
+        if (error) throw error;
+        password.value = '';
+        this.sheet.close();
+        dispatchEvent(new CustomEvent('mw:email-otp-required'));
+      } catch (error) {
+        if (isEmailAlreadyConfirmedError(error)) {
+          try { clearPendingEmailOtp(); }
+          catch (clearError) { console.error('[auth] confirmed-email pending state could not be cleared', clearError); }
+          showAuthNotice(t('authEmailAlreadyRegistered'), () => {
+            setMode('signin');
+            password.focus();
+          }, 'authModeSignIn');
+          return;
+        }
+        password.value = '';
+        this.sheet.close();
+        dispatchEvent(new CustomEvent('mw:email-otp-required', {
+          detail: { message: String(error?.message || authError(error)) },
+        }));
+      }
     };
     let submittedEmail = '';
     const close = h('button', {
@@ -414,7 +452,7 @@ export class AuthSheet {
               fullName: identity.displayName,
               username: identity.username,
               phone: phoneDigits,
-              resendAvailableAt: Date.now() + 60_000,
+              resendAvailableAt: Date.now() + EMAIL_OTP_COOLDOWN_MS,
             });
             result = await sb.auth.signUp({
               email: normalizedEmail,
@@ -439,11 +477,15 @@ export class AuthSheet {
           const { data, error } = result;
           if (error) throw error;
           if (mode === 'signup' && data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-            clearPendingEmailOtp();
-            showAuthNotice(t('authEmailAlreadyRegistered'), () => {
-              setMode('signin');
-              password.focus();
-            }, 'authModeSignIn');
+            if (data.user.email_confirmed_at || data.user.confirmed_at) {
+              clearPendingEmailOtp();
+              showAuthNotice(t('authEmailAlreadyRegistered'), () => {
+                setMode('signin');
+                password.focus();
+              }, 'authModeSignIn');
+              return;
+            }
+            await openPendingSignupOtp();
             return;
           }
           if (mode === 'signup') {
@@ -454,7 +496,7 @@ export class AuthSheet {
               username: identity.username,
               phone: normalizePhoneDigits(phone.value),
               userId: data.user.id,
-              resendAvailableAt: Date.now() + 60_000,
+              resendAvailableAt: Date.now() + EMAIL_OTP_COOLDOWN_MS,
             });
             password.value = '';
             phone.value = '';
@@ -492,6 +534,12 @@ export class AuthSheet {
             phoneError.textContent = t(phoneConflict ? 'authPhoneAlreadyRegistered' : 'authPhoneCouldNotBeVerified');
             phone.setAttribute('aria-invalid', 'true');
             showAuthNotice(phoneError.textContent, () => phone.focus());
+            return;
+          }
+          if (mode === 'signup' && (isDuplicateEmailError(error)
+            || String(error?.code || error?.error_code || '').toLowerCase() === 'email_not_confirmed'
+            || /email not confirmed|email address.*not confirmed/i.test(detail))) {
+            await openPendingSignupOtp();
             return;
           }
           toast(detail || authError(error));

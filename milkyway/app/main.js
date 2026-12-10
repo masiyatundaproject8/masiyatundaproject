@@ -83,8 +83,8 @@ const notificationsView = lazy(() => import('./ui/notifications-view.js').then(m
   onOpenCall: callId => callView().then(calls => calls.handleNotification(callId)),
 })));
 const callView = lazy(() => import('./ui/call-view.js').then(m => m.calls));
-function openEmailOtp() {
-  emailOtpSheet().then(sheet => sheet.open()).catch(error => {
+function openEmailOtp(event) {
+  emailOtpSheet().then(sheet => sheet.open({ message: event?.detail?.message || '' })).catch(error => {
     console.error('[auth] email OTP screen could not be opened', error);
     toast(error?.message || t('authGenericError'));
   });

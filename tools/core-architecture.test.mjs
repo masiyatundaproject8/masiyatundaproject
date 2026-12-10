@@ -159,7 +159,7 @@ test('sign-in keeps stored sessions, bypasses cached Supabase responses, and dis
   assert.match(cache, /request\.headers\.has\('apikey'\)/);
   assert.match(cache, /const supabaseServiceRequest = address\.hostname\.endsWith\('\.supabase\.co'\)/);
   assert.match(cache, /SUPABASE_SDK\.test\(address\.pathname\)\) event\.respondWith\(freshAsset\(event, cdn\)\)/);
-  assert.match(worker, /milkyway-v266-feed-offline-cache/);
+  assert.match(worker, /milkyway-v267-feed-offline-cache/);
   assert.match(cache, /async function page\(event\)/);
   assert.match(cache, /Serve the saved shell without waiting for the network/);
 });
@@ -183,7 +183,7 @@ test('device tiers and responsive shells cover phone, tablet, and desktop layout
   assert.match(styles, /html\[data-device="desktop"\] \.bottombar/);
   assert.match(styles, /html\[data-device="desktop"\] \.call-local/);
   assert.match(styles, /-webkit-text-size-adjust:\s*100%;\s*text-size-adjust:\s*100%/);
-  assert.match(worker, /milkyway-v266-feed-offline-cache/);
+  assert.match(worker, /milkyway-v267-feed-offline-cache/);
   assert.match(worker, /app\/app\.css\?v=43/);
 });
 
@@ -292,6 +292,13 @@ test('email OTP signup is persistent, verified before access, and supports email
   assert.match(otp, /verifyOtp\(\{ email: this\.state\.email, token, type: 'signup' \}\)/);
   assert.match(otp, /type: 'email'/);
   assert.match(otp, /auth\.resend\(\{/);
+  assert.match(otp, /updatePendingEmailOtp\(\{ resendAvailableAt: Date\.now\(\) \+ RESEND_COOLDOWN_MS \}\)/);
+  assert.match(otp, /error\?\.message \|\| authErrorMessage\(error\)/);
+  assert.match(auth, /sb\.auth\.resend\(\{\s*type: 'signup',\s*email: normalizeAuthEmail\(email\.value\)/);
+  assert.match(auth, /await openPendingSignupOtp\(\)/);
+  assert.match(auth, /isEmailAlreadyConfirmedError\(error\)/);
+  assert.match(main, /function openEmailOtp\(event\)/);
+  assert.match(main, /sheet\.open\(\{ message: event\?\.detail\?\.message \|\| '' \}\)/);
   assert.match(otp, /token_hash/);
   assert.match(otp, /access_token/);
   assert.match(pending, /mw_pending_email_otp/);
@@ -1482,7 +1489,7 @@ test('Orbit feed subscribes to global post changes and Supabase publishes mw_pos
   assert.match(cache, /fetch\(request, \{ cache: 'no-cache' \}\)[\s\S]*try \{\s*return await refresh\(\);\s*\} catch \{\s*return saved \|\|/);
   assert.doesNotMatch(worker, /savedVideo|VIDEO_CACHES|mw-reconnect|caches\.open\('mw-media-v1'\)/);
   assert.match(worker, /directMedia:\s*true/);
-  assert.match(worker, /milkyway-v266-feed-offline-cache/);
+  assert.match(worker, /milkyway-v267-feed-offline-cache/);
 });
 
 test('DM call schema migration repairs call columns and reloads PostgREST schema', () => {
@@ -1974,7 +1981,7 @@ test('LIVE hidden-tab lifecycle rests viewers and preserves active hosts for ret
   assert.match(css, /\.live-resting-art svg/);
   assert.match(css, /--mw-live-rest-image/);
   assert.match(index, /app\/app\.css\?v=43/);
-  assert.match(worker, /milkyway-v266-feed-offline-cache/);
+  assert.match(worker, /milkyway-v267-feed-offline-cache/);
   assert.match(worker, /app\/app\.css\?v=43/);
 });
 
