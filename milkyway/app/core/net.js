@@ -55,6 +55,8 @@ export const isMissingColumn = (error, column) => {
 
 const projectRef = new URL(config.supabase.url).hostname.split('.')[0];
 const SESSION_KEY = `sb-${projectRef}-auth-token`;
+const PASSWORD_RECOVERY_PENDING_KEY = 'mw_password_recovery_pending';
+const PASSWORD_RECOVERY_PENDING_TTL = 24 * 60 * 60 * 1000;
 const NATIVE_OAUTH_CALLBACK = 'com.masiyatunda.milkyway://auth/callback';
 let passwordRecoveryNotified = false;
 const receivedNativeOAuthCallbacks = new Set();
@@ -62,7 +64,39 @@ const receivedNativeOAuthCallbacks = new Set();
 function notifyPasswordRecovery() {
   if (passwordRecoveryNotified) return;
   passwordRecoveryNotified = true;
+  clearPasswordRecoveryPending();
   dispatchEvent(new Event('mw:password-recovery'));
+}
+
+function hasPendingPasswordRecovery() {
+  try {
+    const savedAt = localStorage.getItem(PASSWORD_RECOVERY_PENDING_KEY);
+    if (!savedAt) return false;
+    const requestedAt = Number(savedAt);
+    const pending = Number.isFinite(requestedAt) && requestedAt <= Date.now()
+      && Date.now() - requestedAt <= PASSWORD_RECOVERY_PENDING_TTL;
+    if (!pending) localStorage.removeItem(PASSWORD_RECOVERY_PENDING_KEY);
+    return pending;
+  } catch (error) {
+    console.warn('[auth] password recovery state could not be read', error);
+    return false;
+  }
+}
+
+export function markPasswordRecoveryPending() {
+  try {
+    localStorage.setItem(PASSWORD_RECOVERY_PENDING_KEY, String(Date.now()));
+  } catch (error) {
+    console.warn('[auth] password recovery state could not be saved', error);
+  }
+}
+
+export function clearPasswordRecoveryPending() {
+  try {
+    localStorage.removeItem(PASSWORD_RECOVERY_PENDING_KEY);
+  } catch (error) {
+    console.warn('[auth] password recovery state could not be cleared', error);
+  }
 }
 
 function locationHasOAuthCallback(address = location) {
@@ -150,7 +184,9 @@ globalThis.__handleNativeAuthCallback = receiveNativeOAuthCallback;
 const webOAuthCallback = !nativeOAuthBridge() && locationHasOAuthCallback();
 const webPasswordRecoveryCallback = !nativeOAuthBridge()
   && (new URLSearchParams(location.search).get('flow') === 'recovery'
-    || new URLSearchParams(location.hash.replace(/^#/, '')).get('type') === 'recovery');
+    || new URLSearchParams(location.search).get('type') === 'recovery'
+    || new URLSearchParams(location.hash.replace(/^#/, '')).get('type') === 'recovery'
+    || (new URLSearchParams(location.search).has('code') && hasPendingPasswordRecovery()));
 if (webOAuthCallback) {
   const query = new URLSearchParams(location.search);
   const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
@@ -456,6 +492,6 @@ export const rest = (path, { prefer = 'return=minimal', ...options } = {}) =>
 
 // Warm supabase-js once the app is idle (token refresh + realtime later cost nothing on the critical path).
 if (session) idle(() => supabase().catch(() => {}), 4000);
-if (webOAuthCallback) {
-  supabase().catch(error => console.error('[auth] OAuth callback session initialization failed', error));
+if (webOAuthCallback || webPasswordRecoveryCallback) {
+  supabase().catch(error => console.error('[auth] Auth callback session initialization failed', error));
 }

@@ -159,7 +159,7 @@ test('sign-in keeps stored sessions, bypasses cached Supabase responses, and dis
   assert.match(cache, /request\.headers\.has\('apikey'\)/);
   assert.match(cache, /const supabaseServiceRequest = address\.hostname\.endsWith\('\.supabase\.co'\)/);
   assert.match(cache, /SUPABASE_SDK\.test\(address\.pathname\)\) event\.respondWith\(freshAsset\(event, cdn\)\)/);
-  assert.match(worker, /milkyway-v265-feed-offline-cache/);
+  assert.match(worker, /milkyway-v266-feed-offline-cache/);
   assert.match(cache, /async function page\(event\)/);
   assert.match(cache, /Serve the saved shell without waiting for the network/);
 });
@@ -183,7 +183,7 @@ test('device tiers and responsive shells cover phone, tablet, and desktop layout
   assert.match(styles, /html\[data-device="desktop"\] \.bottombar/);
   assert.match(styles, /html\[data-device="desktop"\] \.call-local/);
   assert.match(styles, /-webkit-text-size-adjust:\s*100%;\s*text-size-adjust:\s*100%/);
-  assert.match(worker, /milkyway-v265-feed-offline-cache/);
+  assert.match(worker, /milkyway-v266-feed-offline-cache/);
   assert.match(worker, /app\/app\.css\?v=43/);
 });
 
@@ -273,6 +273,7 @@ test('email OTP signup is persistent, verified before access, and supports email
   const otp = readFileSync(new URL('../milkyway/app/ui/email-otp-sheet.js', import.meta.url), 'utf8');
   const pending = readFileSync(new URL('../milkyway/app/core/pending-email-otp.js', import.meta.url), 'utf8');
   const emailSheet = readFileSync(new URL('../milkyway/app/ui/email-action-sheet.js', import.meta.url), 'utf8');
+  const resetSheet = readFileSync(new URL('../milkyway/app/ui/forgot-password-sheet.js', import.meta.url), 'utf8');
   const settings = readFileSync(new URL('../milkyway/app/ui/settings-view.js', import.meta.url), 'utf8');
   const passwordSheet = readFileSync(new URL('../milkyway/app/ui/password-sheet.js', import.meta.url), 'utf8');
   const net = readFileSync(new URL('../milkyway/app/core/net.js', import.meta.url), 'utf8');
@@ -303,13 +304,17 @@ test('email OTP signup is persistent, verified before access, and supports email
   assert.match(template, /\{\{ \.Token \}\}/);
   assert.match(template, /\{\{ \.ConfirmationURL \}\}/);
   assert.doesNotMatch(auth, /emailActionKind/);
-  assert.match(auth, /resetPasswordForEmail\(submittedEmail,[\s\S]*passwordRecoveryRedirectTo\(\)/);
+  assert.match(auth, /forgotPasswordSheet\.open\(email\.value\)/);
+  assert.match(resetSheet, /resetPasswordForEmail\(email,[\s\S]*window\.location\.origin \+ window\.location\.pathname/);
+  assert.match(resetSheet, /markPasswordRecoveryPending\(\)/);
+  assert.match(resetSheet, /resendPasswordReset/);
+  assert.match(resetSheet, /mailto:\$\{recipient\}\?subject=/);
   assert.match(auth, /signInWithOtp\(\{[\s\S]*emailRedirectTo: authCallbackRedirectTo\(\), shouldCreateUser: false/);
   assert.match(auth, /emailActionSheet\.open\(\{ email: submittedEmail, kind: 'magic' \}\)/);
   assert.match(emailSheet, /magicLinkTitle/);
   assert.match(settings, /emailRedirectTo: authCallbackRedirectTo\(\)/);
   assert.match(admin, /milkyway\/\?flow=recovery/);
-  assert.match(auth, /passwordRecoverySent/);
+  assert.match(resetSheet, /passwordRecoverySent/);
   assert.doesNotMatch(auth, /emailActionSheet\.open\(\{ email: submittedEmail, kind: 'reset' \}\)/);
   assert.match(emailSheet, /https:\/\/mail\.google\.com\/mail\/u\/0\//);
   assert.match(emailSheet, /mailto:\$\{recipient\}\?subject=/);
@@ -318,11 +323,14 @@ test('email OTP signup is persistent, verified before access, and supports email
   assert.doesNotMatch(settings, /resetPasswordForEmail/);
   assert.match(settings, /emailActionSheet\.open\(\{ email, kind: 'change' \}\)/);
   assert.match(passwordSheet, /sb\.auth\.updateUser\(\{ password: this\.password\.value \}\)/);
-  assert.match(passwordSheet, /this\.password\.value\.length < 8/);
+  assert.match(passwordSheet, /this\.password\.value\.length < \(this\.recovery \? 6 : 8\)/);
+  assert.match(passwordSheet, /cleanRecoveryUrl\(\)/);
   assert.match(passwordSheet, /this\.password\.value !== this\.confirmation\.value/);
   assert.match(passwordSheet, /passwordUpdateFailed/);
   assert.match(passwordSheet, /novalidate: true/);
   assert.match(net, /mw:password-recovery/);
+  assert.match(net, /location\.search\)\.has\('code'\) && hasPendingPasswordRecovery\(\)/);
+  assert.match(net, /PASSWORD_RECOVERY_PENDING_KEY/);
   assert.match(net, /flow=recovery/);
   assert.match(strings, /emailSignInLink: 'Email me a sign-in link'/);
   assert.match(strings, /emailSignInLink: 'Nitumie kiungo cha kuingia kwa barua pepe'/);
@@ -334,8 +342,12 @@ test('email OTP signup is persistent, verified before access, and supports email
   assert.match(strings, /confirmEmailFallback: 'If nothing opens, check your inbox/);
   assert.match(strings, /passwordRecoveryReady: 'Choose a new password/);
   assert.match(strings, /passwordRecoveryReady: 'Weka nenosiri jipya/);
+  assert.match(strings, /passwordRecoveryRule: 'Password must be at least 6 characters\.'/);
+  assert.match(strings, /passwordRecoveryRule: 'Nenosiri liwe na herufi 6 au zaidi\.'/);
+  assert.match(readFileSync(new URL('../milkyway/sw.js', import.meta.url), 'utf8'), /app\/ui\/forgot-password-sheet\.js/);
   assert.match(styles, /\.auth-confirmation-actions \{ display: grid/);
   assert.match(styles, /\.password-sheet-actions \{ display: grid/);
+  assert.match(styles, /\.password-reset-actions \{ display: grid/);
   assert.match(styles, /env\(safe-area-inset-bottom/);
 });
 
@@ -1470,7 +1482,7 @@ test('Orbit feed subscribes to global post changes and Supabase publishes mw_pos
   assert.match(cache, /fetch\(request, \{ cache: 'no-cache' \}\)[\s\S]*try \{\s*return await refresh\(\);\s*\} catch \{\s*return saved \|\|/);
   assert.doesNotMatch(worker, /savedVideo|VIDEO_CACHES|mw-reconnect|caches\.open\('mw-media-v1'\)/);
   assert.match(worker, /directMedia:\s*true/);
-  assert.match(worker, /milkyway-v265-feed-offline-cache/);
+  assert.match(worker, /milkyway-v266-feed-offline-cache/);
 });
 
 test('DM call schema migration repairs call columns and reloads PostgREST schema', () => {
@@ -1962,7 +1974,7 @@ test('LIVE hidden-tab lifecycle rests viewers and preserves active hosts for ret
   assert.match(css, /\.live-resting-art svg/);
   assert.match(css, /--mw-live-rest-image/);
   assert.match(index, /app\/app\.css\?v=43/);
-  assert.match(worker, /milkyway-v265-feed-offline-cache/);
+  assert.match(worker, /milkyway-v266-feed-offline-cache/);
   assert.match(worker, /app\/app\.css\?v=43/);
 });
 

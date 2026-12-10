@@ -1,5 +1,5 @@
 import { t } from '../core/i18n.js';
-import { auth, supabase } from '../core/net.js';
+import { auth, clearPasswordRecoveryPending, supabase } from '../core/net.js';
 import { Sheet } from './sheet.js';
 import { h, icon } from './dom.js';
 
@@ -55,27 +55,38 @@ export class PasswordSheet {
       type: 'button',
       onclick: () => this.sheet.close(),
     }, t('cancel'));
+    this.passwordWrap = h('div', { class: 'auth-field-wrap' },
+      h('label', { class: 'auth-label', for: this.password.id }, t('newPassword')),
+      passwordControl(this.password));
+    this.confirmationLabel = h('label', { class: 'auth-label', for: this.confirmation.id }, t('confirmPassword'));
+    this.confirmationWrap = h('div', { class: 'auth-field-wrap' },
+      this.confirmationLabel,
+      passwordControl(this.confirmation));
+    this.actions = h('div', { class: 'password-sheet-actions' }, this.saveButton, cancelButton);
     this.form = h('form', {
       class: 'stack password-form',
       novalidate: true,
       onsubmit: event => this.#save(event),
     },
     this.hint,
-    h('div', { class: 'auth-field-wrap' },
-      h('label', { class: 'auth-label', for: this.password.id }, t('newPassword')),
-      passwordControl(this.password)),
-    h('div', { class: 'auth-field-wrap' },
-      h('label', { class: 'auth-label', for: this.confirmation.id }, t('confirmPassword')),
-      passwordControl(this.confirmation)),
+    this.passwordWrap,
+    this.confirmationWrap,
     this.message,
-    h('div', { class: 'password-sheet-actions' }, this.saveButton, cancelButton));
+    this.actions);
     this.sheet.body.append(this.form);
+    this.recovery = false;
   }
 
   open({ recovery = false } = {}) {
-    this.sheet.title = t('changePassword');
+    this.recovery = recovery;
+    this.sheet.title = t(recovery ? 'setNewPassword' : 'changePassword');
     this.password.value = '';
     this.confirmation.value = '';
+    this.password.minLength = recovery ? 6 : 8;
+    this.confirmation.minLength = recovery ? 6 : 8;
+    this.password.placeholder = t(recovery ? 'passwordRecoveryPlaceholder' : 'newPasswordPlaceholder');
+    this.confirmationLabel.textContent = t(recovery ? 'passwordRecoveryConfirm' : 'confirmPassword');
+    this.saveButton.textContent = t(recovery ? 'confirm' : 'save');
     hidePassword(this.password);
     hidePassword(this.confirmation);
     this.password.removeAttribute('aria-invalid');
@@ -83,6 +94,9 @@ export class PasswordSheet {
     this.message.textContent = '';
     this.message.classList.remove('is-success');
     this.hint.hidden = !recovery;
+    this.passwordWrap.hidden = false;
+    this.confirmationWrap.hidden = false;
+    this.actions.hidden = false;
     this.saveButton.disabled = false;
     this.sheet.open();
   }
@@ -92,9 +106,9 @@ export class PasswordSheet {
     this.password.removeAttribute('aria-invalid');
     this.confirmation.removeAttribute('aria-invalid');
     this.message.classList.remove('is-success');
-    if (this.password.value.length < 8) {
+    if (this.password.value.length < (this.recovery ? 6 : 8)) {
       this.password.setAttribute('aria-invalid', 'true');
-      this.message.textContent = t('passwordRule');
+      this.message.textContent = t(this.recovery ? 'passwordRecoveryRule' : 'passwordRule');
       this.password.focus();
       return;
     }
@@ -115,12 +129,24 @@ export class PasswordSheet {
       const sb = await supabase();
       const { error } = await sb.auth.updateUser({ password: this.password.value });
       if (error) throw error;
+      if (this.recovery) {
+        clearPasswordRecoveryPending();
+        cleanRecoveryUrl();
+      }
       this.password.value = '';
       this.confirmation.value = '';
       hidePassword(this.password);
       hidePassword(this.confirmation);
-      this.message.textContent = t('passwordChanged');
+      this.message.textContent = t(this.recovery ? 'passwordRecoverySuccess' : 'passwordChanged');
       this.message.classList.add('is-success');
+      if (this.recovery) {
+        this.hint.hidden = true;
+        this.passwordWrap.hidden = true;
+        this.confirmationWrap.hidden = true;
+        this.actions.hidden = true;
+        this.saveButton.disabled = true;
+        setTimeout(() => this.sheet.close(), 1200);
+      }
     } catch (error) {
       console.error('[auth] password update failed', error);
       this.message.textContent = t('passwordUpdateFailed');
@@ -128,6 +154,19 @@ export class PasswordSheet {
       this.saveButton.disabled = false;
     }
   }
+}
+
+function cleanRecoveryUrl() {
+  const url = new URL(window.location.href);
+  for (const key of ['code', 'type', 'flow', 'error', 'error_code', 'error_description', 'token_hash']) {
+    url.searchParams.delete(key);
+  }
+  const hash = new URLSearchParams(url.hash.replace(/^#/, ''));
+  for (const key of ['access_token', 'refresh_token', 'expires_at', 'expires_in', 'token_type', 'type', 'error', 'error_code', 'error_description']) {
+    hash.delete(key);
+  }
+  url.hash = hash.toString();
+  history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
 }
 
 let sharedSheet;

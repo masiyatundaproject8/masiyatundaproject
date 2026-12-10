@@ -1905,6 +1905,18 @@ html[data-low-end] .call-btn, html[data-low-end] .call-controls, html[data-low-e
 .auth-notice-cancel:hover { background: rgba(255,255,255,.13); }
 .password-sheet { inset: 50% auto auto 50%; width: min(440px, calc(100vw - 32px)); max-height: min(80vh, 560px); max-height: min(80dvh, 560px); margin: 0; border-radius: 24px; padding: 0 16px calc(18px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, calc(50vh + 100%)); }
 .sheet-layer.open .sheet.password-sheet { transform: translate(-50%, -50%); }
+.password-reset-sheet { inset: 50% auto auto 50%; width: min(440px, calc(100vw - 32px)); max-height: min(80vh, 560px); max-height: min(80dvh, 560px); margin: 0; border-radius: 24px; padding: 0 16px calc(18px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, calc(50vh + 100%)); }
+.sheet-layer.open .sheet.password-reset-sheet { transform: translate(-50%, -50%); }
+.password-reset-sheet .sheet-title { color: #f7f3ff; font-size: 18px; }
+.password-reset-sheet .sheet-body { gap: 14px; }
+.password-reset-form .field { height: 48px; min-height: 48px; border: 1px solid rgba(190,181,255,.2); border-radius: 12px; background: rgba(255,255,255,.055); color: var(--fg); }
+.password-reset-form .field:focus { border-color: var(--accent-2); box-shadow: 0 0 0 3px rgba(79,180,255,.14); outline: none; }
+.password-reset-form .field[aria-invalid="true"] { border-color: #ff7189; box-shadow: 0 0 0 3px rgba(255,59,107,.14); }
+.password-reset-copy, .password-reset-status, .password-reset-device-hint { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.password-reset-actions { display: grid; gap: 10px; }
+.password-reset-actions[hidden] { display: none; }
+.password-reset-actions > * { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
+.password-reset-open-email { border: 1px solid rgba(190,181,255,.3); border-radius: 12px; background: rgba(255,255,255,.07); color: #f5f1ff; font-weight: 700; }
 .password-sheet .sheet-title { color: #f7f3ff; font-size: 18px; }
 .password-sheet .sheet-body { gap: 14px; }
 .password-form .field { height: 48px; min-height: 48px; border: 1px solid rgba(190,181,255,.2); border-radius: 12px; background: rgba(255,255,255,.055); color: var(--fg); }
@@ -1940,6 +1952,7 @@ html[data-low-end] .call-btn, html[data-low-end] .call-controls, html[data-low-e
   .sheet-layer.open .sheet.auth-confirmation-sheet, .sheet-layer.open .sheet.auth-notice-sheet { inset: 50% auto auto 50%; width: min(520px, calc(100vw - 32px)); margin: 0; border-radius: 24px; transform: translate(-50%, -50%); }
   .sheet-layer.open .sheet.auth-confirmation-sheet { max-height: min(78dvh, 560px); }
   .sheet-layer.open .sheet.auth-notice-sheet { max-height: min(70dvh, 440px); }
+  .sheet-layer.open .sheet.password-reset-sheet { width: min(440px, calc(100vw - 32px)); }
 }
 .sheet.language-sheet { max-height: min(70dvh, 560px); padding: 0 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; }
 .language-sheet .sheet-title { margin: 0 0 14px; font-size: 18px; }

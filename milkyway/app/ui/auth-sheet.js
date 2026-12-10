@@ -1,6 +1,6 @@
 // Sign-in sheet (email + password through supabase-js, loaded only when this opens).
 import { t, lang, languages, setLanguage } from '../core/i18n.js';
-import { auth, authCallbackRedirectTo, beginGoogleOAuth, passwordRecoveryRedirectTo, supabase } from '../core/net.js';
+import { auth, authCallbackRedirectTo, beginGoogleOAuth, supabase } from '../core/net.js';
 import { authErrorMessage, isDuplicateEmailError, normalizeAuthEmail } from '../core/auth-errors.js';
 import { bus } from '../core/events.js';
 import { Sheet } from './sheet.js';
@@ -8,6 +8,7 @@ import { h, icon, toast } from './dom.js';
 import { displayNameFromEmail, registrationIdentity, uniqueUsername } from '../data/usernames.js';
 import { ensureUserProfile } from '../data/profiles.js';
 import { EmailActionSheet } from './email-action-sheet.js';
+import { ForgotPasswordSheet } from './forgot-password-sheet.js';
 import { clearPendingEmailOtp, savePendingEmailOtp } from '../core/pending-email-otp.js';
 
 let nextAuthNoticeId = 0;
@@ -157,6 +158,7 @@ export class AuthSheet {
     const policyLink = h('a', { class: 'link center', href: '/privacy.html' }, t('privacyPolicy'));
     const authDivider = h('div', { class: 'auth-divider', 'aria-hidden': 'true' }, h('span'), h('b', {}, t('or')), h('span'));
     const emailActionSheet = new EmailActionSheet();
+    const forgotPasswordSheet = new ForgotPasswordSheet();
     const authNoticeSheet = new AuthNoticeSheet();
     const showAuthNotice = (notice, onAccept, acceptLabel = 'authTryAgain') => {
       message.textContent = '';
@@ -169,27 +171,7 @@ export class AuthSheet {
     }, h('span', { html: icon.close }));
     const forgotPassword = h('button', {
       class: 'link auth-forgot', type: 'button',
-      onclick: async () => {
-        if (!validate(email)) {
-          showAuthNotice(emailError.textContent, () => email.focus());
-          return;
-        }
-        forgotPassword.disabled = true;
-        message.textContent = t('loading');
-        try {
-          const sb = await supabase();
-          submittedEmail = normalizeAuthEmail(email.value);
-          const { error } = await sb.auth.resetPasswordForEmail(submittedEmail, {
-            redirectTo: passwordRecoveryRedirectTo(),
-          });
-          if (error) throw error;
-          message.textContent = t('passwordRecoverySent').replace('{email}', submittedEmail);
-        } catch (error) {
-          showAuthNotice(authError(error), () => forgotPassword.click());
-        } finally {
-          forgotPassword.disabled = false;
-        }
-      },
+      onclick: () => forgotPasswordSheet.open(email.value),
     }, t('forgotPassword'));
     const magicLink = h('button', {
       class: 'link auth-forgot', type: 'button',
