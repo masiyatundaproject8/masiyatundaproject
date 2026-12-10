@@ -72,6 +72,7 @@ export class FeedView {
     root.append(this.surface, this.status, this.offlineNotice);
     bus.on('offline', () => this.#updateOfflineNotice());
     bus.on('online', () => {
+      this.#updateOfflineNotice();
       this.source?.refresh().then(() => this.#updateOfflineNotice())
         .catch(() => this.#updateOfflineNotice());
     });
@@ -378,9 +379,7 @@ export class FeedView {
   }
 
   #updateOfflineNotice() {
-    const hasCachedPosts = hasFeedPosts(this.source?.source?.value);
-    this.offlineNotice.hidden = !hasCachedPosts
-      || (isOnline() && !this.source?.source?.error);
+    this.offlineNotice.hidden = isOnline();
   }
 
   #emptyCheck(source = this.source) {

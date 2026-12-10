@@ -66,6 +66,7 @@ export class WalkieTalkieView {
     this.messages = new Map();
     this.cards = new Map();
     this.playbackUrls = new Map();
+    this.targetCount = 0;
     this.activePlayback = null;
     this.queuedPlayback = null;
 
@@ -196,6 +197,7 @@ export class WalkieTalkieView {
       this.#clearPlayback();
       this.#renderFeed();
       this.target.replaceChildren(h('option', { value: '' }, t('chooseConversation')));
+      this.targetCount = 0;
       this.target.value = '';
       this.targetStatus.textContent = t('walkieChooseHint');
       this.#updateControls();
@@ -268,14 +270,21 @@ export class WalkieTalkieView {
       dmRooms.unshift({ id: String(person.id), name: person.name || person.username || 'MilkyWay' });
     }
     const activeGroups = (groups || []).filter(group => isActiveGroupMember(group));
+    const targets = [
+      ...dmRooms.map(room => ({ value: `dm:${room.id}` })),
+      ...activeGroups.map(group => ({ value: `group:${group.id}` })),
+    ];
+    this.targetCount = targets.length;
     const options = [h('option', { value: '' }, t('chooseConversation'))];
     if (dmRooms.length) options.push(h('optgroup', { label: t('chats') },
-      ...dmRooms.map(room => h('option', { value: `dm:${room.id}` }, `${t('chats')}: ${room.name}`))));
+      ...dmRooms.map(room => h('option', { value: `dm:${room.id}` }, room.name)));
     if (activeGroups.length) options.push(h('optgroup', { label: t('groups') },
       ...activeGroups.map(group => h('option', { value: `group:${group.id}` }, group.name || t('groupChat')))));
     this.target.replaceChildren(...options);
-    this.target.value = [...this.target.options].some(option => option.value === previous) ? previous : '';
-    this.targetStatus.textContent = options.length > 1 ? t('walkieChooseHint') : t('noWalkieTargets');
+    this.target.value = targets.some(target => target.value === previous)
+      ? previous
+      : targets.length === 1 ? targets[0].value : '';
+    this.targetStatus.textContent = targets.length ? t('walkieChooseHint') : t('noWalkieTargets');
     this.#selectionChanged();
   }
 
@@ -289,7 +298,7 @@ export class WalkieTalkieView {
     this.unlockAudio.hidden = true;
     const generation = ++this.selectionGeneration;
     if (!id || !['dm', 'group'].includes(type)) {
-      this.targetStatus.textContent = t('walkieChooseHint');
+      this.targetStatus.textContent = this.targetCount ? t('walkieChooseHint') : t('noWalkieTargets');
       this.status.textContent = '';
       this.activeSpeaker.textContent = t('walkieReady');
       this.#updateControls();
@@ -677,7 +686,7 @@ export class WalkieTalkieView {
 
   #updateControls() {
     const locked = this.recordingStarting || Boolean(this.recording) || this.sending;
-    this.target.disabled = locked;
+    this.target.disabled = locked || this.targetCount <= 1;
     this.button.disabled = !auth.signedIn() || this.sending
       || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder !== 'function';
   }

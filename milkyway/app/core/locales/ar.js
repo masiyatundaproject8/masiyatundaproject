@@ -746,7 +746,7 @@ export const arSupplement = {
     preparingRecording: 'جارٍ تشغيل الميكروفون…',
     sendingVoice: 'جارٍ إرسال رسالة صوتية…',
     walkieSent: 'تم إرسال الرسالة الصوتية',
-    noWalkieTargets: 'ابدأ محادثة مباشرة أو انضم إلى مجموعة لاستخدام جهاز الاتصال اللاسلكي.',
+    noWalkieTargets: 'لم يتم العثور على محادثات. ابدأ محادثة مباشرة أو انضم إلى مجموعة لاستخدام جهاز الاتصال اللاسلكي.',
     walkieListening: 'جارٍ الاستماع',
     walkieLatestFrom: 'آخر إرسال صوتي من',
     walkiePlaybackFailed: 'تعذر تشغيل الإرسال الصوتي',

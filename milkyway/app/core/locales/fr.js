@@ -741,7 +741,7 @@ export const frSupplement = {
   preparingRecording: 'Démarrage du microphone…',
   sendingVoice: 'Envoi du message vocal…',
   walkieSent: 'Message vocal envoyé',
-  noWalkieTargets: 'Lancez une discussion privée ou rejoignez un groupe pour utiliser le talkie-walkie.',
+  noWalkieTargets: 'Aucune conversation trouvée. Démarrez une discussion privée ou rejoignez un groupe pour utiliser le talkie-walkie.',
   walkieListening: 'À l’écoute dans',
   walkieLatestFrom: 'Dernière transmission de',
   walkiePlaybackFailed: 'Impossible de lire la transmission',

@@ -744,7 +744,7 @@ export const esSupplement = {
   preparingRecording: 'Iniciando micrófono...',
   sendingVoice: 'Enviando mensaje de voz...',
   walkieSent: 'Mensaje de voz enviado',
-  noWalkieTargets: 'Inicie un DM o únase a un grupo para usar Walkie-Talkie.',
+  noWalkieTargets: 'No se encontraron conversaciones. Inicia un DM o únete a un grupo para usar Walkie-Talkie.',
   walkieListening: 'escuchando en',
   walkieLatestFrom: 'Última transmisión de',
   walkiePlaybackFailed: 'No se pudo reproducir la transmisión',

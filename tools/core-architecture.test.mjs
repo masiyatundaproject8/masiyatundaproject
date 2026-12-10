@@ -140,8 +140,8 @@ test('sign-in keeps stored sessions, bypasses cached Supabase responses, and dis
   assert.match(net, /global:\s*\{\s*fetch:\s*supabaseFetch\s*\}/);
   assert.match(net, /fetch\(input, \{ \.\.\.init, cache: 'no-store' \}\)/);
   assert.match(net, /let online = navigator\.onLine !== false/);
-  assert.match(net, /if \(!next && navigator\.onLine !== false\) return/);
-  assert.match(net, /isOnline = \(\) => navigator\.onLine !== false/);
+  assert.doesNotMatch(net, /if \(!next && navigator\.onLine !== false\) return/);
+  assert.match(net, /isOnline = \(\) => online && navigator\.onLine !== false/);
   assert.match(net, /const isConnectivityError = error => error\?\.name !== 'TimeoutError' && error\?\.name !== 'AbortError'/);
   assert.match(net, /if \(isConnectivityError\(error\)\) setOnline\(false\);[\s\S]*throw error;/);
   assert.doesNotMatch(net, /t\(timedOut \? 'requestTimeout' : 'connectionLost'\)/);
@@ -159,7 +159,7 @@ test('sign-in keeps stored sessions, bypasses cached Supabase responses, and dis
   assert.match(cache, /request\.headers\.has\('apikey'\)/);
   assert.match(cache, /const supabaseServiceRequest = address\.hostname\.endsWith\('\.supabase\.co'\)/);
   assert.match(cache, /SUPABASE_SDK\.test\(address\.pathname\)\) event\.respondWith\(freshAsset\(event, cdn\)\)/);
-  assert.match(worker, /milkyway-v261-mobile-layout-feed-recovery/);
+  assert.match(worker, /milkyway-v262-offline-feed-walkie/);
   assert.match(worker, /fetch\(event\.request, \{ cache: 'no-cache' \}\)/);
 });
 
@@ -182,8 +182,8 @@ test('device tiers and responsive shells cover phone, tablet, and desktop layout
   assert.match(styles, /html\[data-device="desktop"\] \.bottombar/);
   assert.match(styles, /html\[data-device="desktop"\] \.call-local/);
   assert.match(styles, /-webkit-text-size-adjust:\s*100%;\s*text-size-adjust:\s*100%/);
-  assert.match(worker, /milkyway-v261-mobile-layout-feed-recovery/);
-  assert.match(worker, /app\/app\.css\?v=40/);
+  assert.match(worker, /milkyway-v262-offline-feed-walkie/);
+  assert.match(worker, /app\/app\.css\?v=41/);
 });
 
 test('Orbit video sound defaults to on and the processing logo stays in normal layout flow', () => {
@@ -603,6 +603,9 @@ test('Walkie-Talkie page keeps push-to-talk, realtime history and replay in one 
   assert.match(walkie, /walkie-unlock/);
   assert.match(walkie, /walkieReplay/);
   assert.match(walkie, /autoPlay\.checked/);
+  assert.match(walkie, /targets\.length === 1 \? targets\[0\]\.value : ''/);
+  assert.match(walkie, /this\.target\.disabled = locked \|\| this\.targetCount <= 1/);
+  assert.match(walkie, /this\.targetCount \? t\('walkieChooseHint'\) : t\('noWalkieTargets'\)/);
   assert.match(groups, /filter: `group_id=eq\.\$\{id\}`/);
   assert.match(groups, /removeChannel\(entry\.channel\)/);
   assert.match(walkie, /cancelRecording\(\)/);
@@ -614,6 +617,7 @@ test('Walkie-Talkie page keeps push-to-talk, realtime history and replay in one 
   assert.match(composer, /chat-video-note/);
   assert.match(styles, /\.dm-composer-actions \.chat-video-note \{[^}]*#c92f50/);
   assert.match(styles, /\.walkie-view \{/);
+  assert.match(styles, /\.view \{ position: fixed; inset: 0 0 var\(--nav-h\) 0/);
   assert.match(styles, /\.walkie-page \{[^}]*display: flex; flex-direction: column;[^}]*min-height: 0; overflow-x: hidden; overflow-y: auto/);
   assert.match(styles, /\.walkie-header, \.walkie-channel-card, \.walkie-talk-card \{ flex: 0 0 auto; \}/);
   assert.match(styles, /\.walkie-talk-card \{[^}]*z-index: 2;[^}]*flex: 0 0 auto/);
@@ -1416,13 +1420,15 @@ test('Orbit feed subscribes to global post changes and Supabase publishes mw_pos
   assert.match(main, /value = Promise\.resolve\(\)\.then\(loader\)\.catch\(error => \{\s*value = null;\s*throw error;/);
   assert.match(sync, /get error\(\) \{ return error; \}/);
   assert.match(net, /let online = navigator\.onLine !== false/);
-  assert.match(net, /export const isOnline = \(\) => navigator\.onLine !== false/);
+  assert.match(net, /export const isOnline = \(\) => online && navigator\.onLine !== false/);
   assert.doesNotMatch(sync, /if \(flushing \|\| !isOnline\(\)\) return/);
   assert.match(sync, /if \(send\) \{\s*try \{ await send\(op\)/);
   assert.match(view, /if \(source\?\.source\.error\) return this\.\S+\('feedLoadFailed', source\.source\.error\)/);
   assert.match(view, /if \(!isOnline\(\)\) return this\.\S+\('offline'\)/);
   assert.match(view, /feed-offline-notice/);
   assert.match(view, /this\.#updateOfflineNotice\(\)/);
+  assert.match(view, /this\.offlineNotice\.hidden = isOnline\(\)/);
+  assert.doesNotMatch(view, /hasCachedPosts/);
   assert.match(feed, /const persist = value => \{\s*const limit = config\.feed\.cacheLimit/);
   assert.match(sync, /store\.set\(k, persist\(next\)\)/);
   assert.match(signals, /add column if not exists sender_id uuid/i);
@@ -1436,7 +1442,7 @@ test('Orbit feed subscribes to global post changes and Supabase publishes mw_pos
   assert.match(cache, /fetch\(request, \{ cache: 'no-cache' \}\)[\s\S]*try \{\s*return await refresh\(\);\s*\} catch \{\s*return saved \|\|/);
   assert.doesNotMatch(worker, /savedVideo|VIDEO_CACHES|mw-reconnect|caches\.open\('mw-media-v1'\)/);
   assert.match(worker, /directMedia:\s*true/);
-  assert.match(worker, /milkyway-v261-mobile-layout-feed-recovery/);
+  assert.match(worker, /milkyway-v262-offline-feed-walkie/);
 });
 
 test('DM call schema migration repairs call columns and reloads PostgREST schema', () => {
@@ -1927,9 +1933,9 @@ test('LIVE hidden-tab lifecycle rests viewers and preserves active hosts for ret
   assert.match(liveView, /removeEventListener\('visibilitychange', onHostVisibility\)/);
   assert.match(css, /\.live-resting-art svg/);
   assert.match(css, /--mw-live-rest-image/);
-  assert.match(index, /app\/app\.css\?v=40/);
-  assert.match(worker, /milkyway-v261-mobile-layout-feed-recovery/);
-  assert.match(worker, /app\/app\.css\?v=40/);
+  assert.match(index, /app\/app\.css\?v=41/);
+  assert.match(worker, /milkyway-v262-offline-feed-walkie/);
+  assert.match(worker, /app\/app\.css\?v=41/);
 });
 
 test('LIVE directory handles missing and empty session tables without swallowing other errors', async () => {

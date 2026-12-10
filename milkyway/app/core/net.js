@@ -374,14 +374,13 @@ export async function accessToken({ force = false } = {}) {
 let online = navigator.onLine !== false;
 const setOnline = value => {
   const next = value && navigator.onLine !== false;
-  if (!next && navigator.onLine !== false) return;
   if (next === online) return;
   online = next;
   bus.emit(next ? 'online' : 'offline');
 };
 addEventListener('online', () => setOnline(true));
 addEventListener('offline', () => setOnline(false));
-export const isOnline = () => navigator.onLine !== false;
+export const isOnline = () => online && navigator.onLine !== false;
 
 const NETWORK_ERROR = /failed to fetch|fetch failed|networkerror|load failed|network request failed|timeout|timed out|aborted|signal is aborted/i;
 export const isNetworkError = error => error?.name === 'TimeoutError' || error?.name === 'AbortError' || error?.name === 'NetworkError' || NETWORK_ERROR.test(String(error?.message || ''));
