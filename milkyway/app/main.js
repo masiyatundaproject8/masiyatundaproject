@@ -17,6 +17,7 @@ import { fetchSharedPost } from './data/feed.js';
 import { startUpdateCheck } from './core/update-check.js';
 import { initPushNotifications } from './core/push.js';
 import { authMetadataDisplayName, registrationIdentity } from './data/usernames.js';
+import { emailOtpRequired } from './core/pending-email-otp.js';
 
 // Conversation-room links belong to a screen that is not in this shell yet. Call links (#call=<id>) open the call screen.
 const comingSoon = hash => /^#live=mw-conversation-/.test(hash);
@@ -58,6 +59,7 @@ const lazy = loader => {
   return get;
 };
 const authSheet = lazy(() => import('./ui/auth-sheet.js').then(m => new m.AuthSheet()));
+const emailOtpSheet = lazy(() => import('./ui/email-otp-sheet.js').then(m => new m.EmailOtpSheet()));
 const commentsSheet = lazy(() => import('./ui/comments-sheet.js').then(m => new m.CommentsSheet({ requireLogin })));
 const giftTray = lazy(() => import('./ui/gift-tray.js').then(m => new m.GiftTray({
   onTopUp: () => novaMenu().then(menu => menu.openWallet()),
@@ -81,6 +83,24 @@ const notificationsView = lazy(() => import('./ui/notifications-view.js').then(m
   onOpenCall: callId => callView().then(calls => calls.handleNotification(callId)),
 })));
 const callView = lazy(() => import('./ui/call-view.js').then(m => m.calls));
+function openEmailOtp() {
+  emailOtpSheet().then(sheet => sheet.open()).catch(error => {
+    console.error('[auth] email OTP screen could not be opened', error);
+    toast(error?.message || t('authGenericError'));
+  });
+}
+addEventListener('mw:email-otp-required', openEmailOtp);
+addEventListener('mw:email-otp-use-another-email', () => {
+  authSheet().then(sheet => sheet.open('signup')).catch(error => {
+    console.error('[auth] signup screen could not be reopened', error);
+    toast(error?.message || t('authGenericError'));
+  });
+});
+addEventListener('storage', event => {
+  if (event.key !== 'mw_pending_email_otp' || event.newValue || !auth.signedIn()) return;
+  if (emailOtpSheet.loaded()) emailOtpSheet().then(sheet => sheet.close());
+  bus.emit('auth', auth.user);
+});
 const novaMenu = lazy(() => import('./ui/settings-view.js').then(m => new m.NovaMenu({
   onSignedOut: showHome,
   openGoLive,
@@ -238,6 +258,10 @@ const liveView = lazy(() => import('./ui/live-view.js').then(m => new m.LiveView
 })));
 
 function requireLogin(force = false) {
+  if (emailOtpRequired(auth.user)) {
+    openEmailOtp();
+    return false;
+  }
   if (!force && auth.signedIn()) return true;
   const reason = auth.hasSession() ? 'signin' : 'signup';
   dispatchEvent(new CustomEvent(AUTHENTICATION_REQUIRED_EVENT, { detail: { reason } }));
@@ -356,6 +380,10 @@ function setNav(name) {
   document.querySelectorAll('.nav-btn').forEach(button => button.toggleAttribute('aria-current', button.dataset.nav === name));
 }
 function showHome() {
+  if (emailOtpRequired(auth.user)) {
+    openEmailOtp();
+    return;
+  }
   if (liveView.loaded()) liveView().then(view => view.close());
   if (walkieView.loaded()) walkieView().then(view => view.close());
   $('liveView').hidden = true;
@@ -527,6 +555,10 @@ document.addEventListener('pointerup', finishSwipeBack, { capture: true, passive
 document.addEventListener('pointercancel', cancelSwipeBack, { capture: true, passive: true });
 
 function route() {
+  if (emailOtpRequired(auth.user)) {
+    openEmailOtp();
+    return;
+  }
   const params = new URLSearchParams(location.search);
   const sharedProfileId = params.get('profile');
   if (/^[a-f0-9-]{36}$/i.test(sharedProfileId || '')) {
@@ -577,6 +609,11 @@ document.addEventListener('click', event => {
   if (!target) { closeFriendsMenu(); return; }
   if (target.id === 'friendsMenuToggle') return;
   closeFriendsMenu();
+  if (emailOtpRequired(auth.user)
+    && (target.dataset.scope || ['home', 'create', 'inbox', 'walkie', 'me'].includes(target.dataset.nav))) {
+    openEmailOtp();
+    return;
+  }
   if (target.dataset.scope) { if (shell.dataset.view !== 'home') showHome(); setScope(target.dataset.scope); return; }
   if (target.id === 'liveEntry') { showLive(); return; }
   if (target.id === 'profileSearch') { profileSearch().then(view => view.open()); return; }
@@ -719,6 +756,11 @@ async function syncGoogleProfile() {
   }
 }
 bus.on('auth', () => {
+  if (emailOtpRequired(auth.user)) {
+    shell.removeAttribute('data-signed-in');
+    openEmailOtp();
+    return;
+  }
   shell.toggleAttribute('data-signed-in', auth.signedIn());
   if (!auth.signedIn()) {
     const closeProfile = () => profileView.loaded()

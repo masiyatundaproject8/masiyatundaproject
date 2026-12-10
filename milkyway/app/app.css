@@ -1859,6 +1859,11 @@ html[data-low-end] .call-btn, html[data-low-end] .call-controls, html[data-low-e
 .auth-signup-progress span { width: 7px; height: 7px; border-radius: 50%; background: rgba(190,181,255,.32); transition: width .18s ease, background .18s ease; }
 .auth-signup-progress span.is-active { width: 22px; border-radius: 99px; background: var(--accent-2); }
 .auth-signup-back { justify-self: start; min-height: 36px; }
+.email-otp-sheet .sheet-grip { display: none; }
+.email-otp-address { display: block; margin: 0 0 12px; color: var(--fg); text-align: center; overflow-wrap: anywhere; }
+.email-otp-form { gap: 16px; }
+.email-otp-code { direction: ltr; text-align: center; font-size: 24px !important; font-weight: 750 !important; letter-spacing: .36em; }
+.email-otp-resend, .email-otp-another { justify-self: center; min-height: 40px; }
 .auth-mode-switcher { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid rgba(185,174,255,.2); border-radius: 15px; background: rgba(5,7,25,.62); box-shadow: inset 0 1px 5px rgba(0,0,0,.2); }
 .auth-mode-button { min-width: 0; min-height: 46px; padding: 8px 12px; border: 1px solid transparent; border-radius: 11px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 720; line-height: 1.2; cursor: pointer; transition: color .18s ease, border-color .18s ease, background .18s ease, box-shadow .18s ease, transform .18s ease; touch-action: manipulation; }
 .auth-mode-button:hover { color: var(--fg); background: rgba(255,255,255,.045); }
@@ -1885,9 +1890,6 @@ html[data-low-end] .call-btn, html[data-low-end] .call-controls, html[data-low-e
 .auth-submit[data-loading="true"] { position: relative; }
 .auth-message { min-height: 0; margin: 0; color: #ffd2dc; text-align: left; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .auth-message:empty { display: none; }
-.auth-confirmation-notice { display: block; width: 100%; padding: 0; border: 0; background: transparent; color: #ffd2dc; font: inherit; text-align: left; text-decoration: underline; text-decoration-color: rgba(255,210,220,.55); text-underline-offset: 3px; cursor: pointer; }
-.auth-confirmation-notice[hidden] { display: none; }
-.auth-confirmation-notice:hover { color: #fff; }
 .auth-confirmation-sheet { max-height: min(78vh, 560px); max-height: min(78dvh, 560px); padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
 .auth-confirmation-sheet .sheet-body { max-height: min(66vh, 480px); max-height: min(66dvh, 480px); gap: 14px; overflow-y: auto; overscroll-behavior: contain; }
 .auth-confirmation-copy, .auth-confirmation-fallback { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; }

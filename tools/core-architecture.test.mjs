@@ -159,7 +159,7 @@ test('sign-in keeps stored sessions, bypasses cached Supabase responses, and dis
   assert.match(cache, /request\.headers\.has\('apikey'\)/);
   assert.match(cache, /const supabaseServiceRequest = address\.hostname\.endsWith\('\.supabase\.co'\)/);
   assert.match(cache, /SUPABASE_SDK\.test\(address\.pathname\)\) event\.respondWith\(freshAsset\(event, cdn\)\)/);
-  assert.match(worker, /milkyway-v263-two-step-signup/);
+  assert.match(worker, /milkyway-v264-email-otp-gate/);
   assert.match(worker, /fetch\(event\.request, \{ cache: 'no-cache' \}\)/);
 });
 
@@ -182,8 +182,8 @@ test('device tiers and responsive shells cover phone, tablet, and desktop layout
   assert.match(styles, /html\[data-device="desktop"\] \.bottombar/);
   assert.match(styles, /html\[data-device="desktop"\] \.call-local/);
   assert.match(styles, /-webkit-text-size-adjust:\s*100%;\s*text-size-adjust:\s*100%/);
-  assert.match(worker, /milkyway-v263-two-step-signup/);
-  assert.match(worker, /app\/app\.css\?v=42/);
+  assert.match(worker, /milkyway-v264-email-otp-gate/);
+  assert.match(worker, /app\/app\.css\?v=43/);
 });
 
 test('Orbit video sound defaults to on and the processing logo stays in normal layout flow', () => {
@@ -267,19 +267,40 @@ test('all Supabase browser clients use the same persistent auth storage settings
   }
 });
 
-test('email confirmation opens instructions and password recovery opens an in-app form', () => {
+test('email OTP signup is persistent, verified before access, and supports email callbacks', () => {
   const auth = readFileSync(new URL('../milkyway/app/ui/auth-sheet.js', import.meta.url), 'utf8');
+  const otp = readFileSync(new URL('../milkyway/app/ui/email-otp-sheet.js', import.meta.url), 'utf8');
+  const pending = readFileSync(new URL('../milkyway/app/core/pending-email-otp.js', import.meta.url), 'utf8');
   const emailSheet = readFileSync(new URL('../milkyway/app/ui/email-action-sheet.js', import.meta.url), 'utf8');
   const settings = readFileSync(new URL('../milkyway/app/ui/settings-view.js', import.meta.url), 'utf8');
   const passwordSheet = readFileSync(new URL('../milkyway/app/ui/password-sheet.js', import.meta.url), 'utf8');
   const net = readFileSync(new URL('../milkyway/app/core/net.js', import.meta.url), 'utf8');
+  const main = readFileSync(new URL('../milkyway/app/main.js', import.meta.url), 'utf8');
+  const config = readFileSync(new URL('../supabase/config.toml', import.meta.url), 'utf8');
+  const template = readFileSync(new URL('../supabase/templates/confirmation.html', import.meta.url), 'utf8');
   const strings = readFileSync(new URL('../milkyway/app/core/i18n.js', import.meta.url), 'utf8');
   const styles = readFileSync(new URL('../milkyway/app/app.css', import.meta.url), 'utf8');
   const admin = readFileSync(new URL('../admin.html', import.meta.url), 'utf8');
-  assert.match(auth, /class: 'auth-message auth-confirmation-notice', type: 'button', hidden: true/);
-  assert.match(auth, /confirmationNotice\.addEventListener\('click', \(\) => \{[\s\S]*emailActionSheet\.open/);
-  assert.match(auth, /emailActionSheet\.open\(\{ email: submittedEmail, kind: 'confirm' \}\)/);
-  assert.match(auth, /if \(mode === 'signup' && !data\.session\) \{[\s\S]*emailActionSheet\.open\(\{ email: submittedEmail, kind: 'confirm' \}\)/);
+  assert.match(auth, /savePendingEmailOtp\(\{/);
+  assert.match(auth, /dispatchEvent\(new CustomEvent\('mw:email-otp-required'\)\)/);
+  assert.doesNotMatch(auth, /emailActionSheet\.open\(\{ email: submittedEmail, kind: 'confirm' \}\)/);
+  assert.match(otp, /inputmode: 'numeric'/);
+  assert.match(otp, /autocomplete: 'one-time-code'/);
+  assert.match(otp, /maxlength: 6/);
+  assert.match(otp, /verifyOtp\(\{ email: this\.state\.email, token, type: 'signup' \}\)/);
+  assert.match(otp, /type: 'email'/);
+  assert.match(otp, /auth\.resend\(\{/);
+  assert.match(otp, /token_hash/);
+  assert.match(otp, /access_token/);
+  assert.match(pending, /mw_pending_email_otp/);
+  assert.match(pending, /export function emailOtpRequired\(user\)/);
+  assert.match(net, /!emailOtpRequired\(session\.user\)/);
+  assert.match(main, /if \(emailOtpRequired\(auth\.user\)\) \{\s*openEmailOtp\(\)/);
+  assert.match(main, /target\.dataset\.scope \|\| \['home', 'create', 'inbox', 'walkie', 'me'\]/);
+  assert.match(config, /enable_confirmations = true/);
+  assert.match(config, /otp_length = 6/);
+  assert.match(template, /\{\{ \.Token \}\}/);
+  assert.match(template, /\{\{ \.ConfirmationURL \}\}/);
   assert.doesNotMatch(auth, /emailActionKind/);
   assert.match(auth, /resetPasswordForEmail\(submittedEmail,[\s\S]*passwordRecoveryRedirectTo\(\)/);
   assert.match(auth, /signInWithOtp\(\{[\s\S]*emailRedirectTo: authCallbackRedirectTo\(\), shouldCreateUser: false/);
@@ -289,7 +310,6 @@ test('email confirmation opens instructions and password recovery opens an in-ap
   assert.match(admin, /milkyway\/\?flow=recovery/);
   assert.match(auth, /passwordRecoverySent/);
   assert.doesNotMatch(auth, /emailActionSheet\.open\(\{ email: submittedEmail, kind: 'reset' \}\)/);
-  assert.match(auth, /confirmationNotice\.hidden = false/);
   assert.match(emailSheet, /https:\/\/mail\.google\.com\/mail\/u\/0\//);
   assert.match(emailSheet, /mailto:\$\{recipient\}\?subject=/);
   assert.match(emailSheet, /onclick: \(\) => this\.sheet\.close\(\)/);
@@ -306,14 +326,13 @@ test('email confirmation opens instructions and password recovery opens an in-ap
   assert.match(strings, /emailSignInLink: 'Email me a sign-in link'/);
   assert.match(strings, /emailSignInLink: 'Nitumie kiungo cha kuingia kwa barua pepe'/);
   assert.match(readFileSync(new URL('../milkyway/sw.js', import.meta.url), 'utf8'), /app\/ui\/password-sheet\.js/);
-  assert.match(strings, /confirmEmailInstructions: 'We sent a confirmation link/);
+  assert.match(strings, /emailOtpInstructions: 'Enter the 6-digit code/);
   assert.match(strings, /resetEmailInstructions: 'We sent a password reset link/);
   assert.match(strings, /notNow: 'Not now'/);
   assert.match(strings, /notNow: 'Si sasa'/);
   assert.match(strings, /confirmEmailFallback: 'If nothing opens, check your inbox/);
   assert.match(strings, /passwordRecoveryReady: 'Choose a new password/);
   assert.match(strings, /passwordRecoveryReady: 'Weka nenosiri jipya/);
-  assert.match(styles, /\.auth-confirmation-notice \{[^}]*cursor: pointer/);
   assert.match(styles, /\.auth-confirmation-actions \{ display: grid/);
   assert.match(styles, /\.password-sheet-actions \{ display: grid/);
   assert.match(styles, /env\(safe-area-inset-bottom/);
@@ -1442,7 +1461,7 @@ test('Orbit feed subscribes to global post changes and Supabase publishes mw_pos
   assert.match(cache, /fetch\(request, \{ cache: 'no-cache' \}\)[\s\S]*try \{\s*return await refresh\(\);\s*\} catch \{\s*return saved \|\|/);
   assert.doesNotMatch(worker, /savedVideo|VIDEO_CACHES|mw-reconnect|caches\.open\('mw-media-v1'\)/);
   assert.match(worker, /directMedia:\s*true/);
-  assert.match(worker, /milkyway-v263-two-step-signup/);
+  assert.match(worker, /milkyway-v264-email-otp-gate/);
 });
 
 test('DM call schema migration repairs call columns and reloads PostgREST schema', () => {
@@ -1933,9 +1952,9 @@ test('LIVE hidden-tab lifecycle rests viewers and preserves active hosts for ret
   assert.match(liveView, /removeEventListener\('visibilitychange', onHostVisibility\)/);
   assert.match(css, /\.live-resting-art svg/);
   assert.match(css, /--mw-live-rest-image/);
-  assert.match(index, /app\/app\.css\?v=42/);
-  assert.match(worker, /milkyway-v263-two-step-signup/);
-  assert.match(worker, /app\/app\.css\?v=42/);
+  assert.match(index, /app\/app\.css\?v=43/);
+  assert.match(worker, /milkyway-v264-email-otp-gate/);
+  assert.match(worker, /app\/app\.css\?v=43/);
 });
 
 test('LIVE directory handles missing and empty session tables without swallowing other errors', async () => {
@@ -2577,14 +2596,14 @@ test('registration prompts on protected actions without persistent guest feed bu
   assert.match(auth, /let signupStep = 1/);
   assert.match(auth, /const firstStep = mode === 'signup' && signupStep === 1/);
   assert.doesNotMatch(auth, /id: 'auth-(?:confirmation|display-name|whatsapp)'/);
-  assert.match(auth, /confirmEmailSent/);
+  assert.match(auth, /mw:email-otp-required/);
   assert.match(auth, /auth-field-error/);
   assert.match(auth, /auth-close/);
   assert.match(auth, /this\.setMode\(mode === 'signup' \? 'signup' : 'signin'\)/);
   assert.doesNotMatch(shell, /data-auth-entry|class="auth-entry"/);
   assert.doesNotMatch(authCss, /\.auth-entry/);
   assert.match(main, /function showLive\(room = null\) \{\s*if \(!requireLogin\(\)\) return;/);
-  assert.match(main, /function requireLogin\(force = false\) \{\s*if \(!force && auth\.signedIn\(\)\) return true;/);
+  assert.match(main, /function requireLogin\(force = false\) \{\s*if \(emailOtpRequired\(auth\.user\)\)/);
   assert.match(main, /function showWalkie\(person = null\) \{\s*if \(!requireLogin\(\)\) return;/);
   assert.match(main, /else if \(nav === 'walkie'\) showWalkie\(\)/);
   assert.match(main, /nav === 'inbox'[\s\S]*?requireLogin\(\)/);
@@ -2640,7 +2659,7 @@ test('signup normalizes email, detects obfuscated duplicates, and returns verifi
     assert.match(sql, /supabase\/migrations\/20261228_milkyway_signup_phone_claim\.sql/);
     assert.match(sql, /MW_PHONE_ALREADY_REGISTERED/);
   }
-  assert.match(auth, /data\.user\?\.id && identity && data\.session/);
+  assert.match(auth, /if \(data\.session\) await ensureUserProfile\(sb, data\.user, identity\)/);
   assert.match(auth, /toast\(detail \|\| authError\(error\)\)/);
   assert.match(auth, /ensureUserProfile\(sb, data\.user, identity\)/);
   assert.match(network, /export function authCallbackRedirectTo\(\)/);

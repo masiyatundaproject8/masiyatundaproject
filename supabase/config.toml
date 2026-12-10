@@ -25,6 +25,18 @@ additional_redirect_urls = [
   "com.masiyatunda.milkyway://auth/callback?flow=recovery",
 ]
 
+# Signup requires a six-digit email confirmation code.
+[auth.email]
+enable_confirmations = true
+otp_length = 6
+otp_expiry = 3600
+max_frequency = "1m"
+
+# The confirmation message includes both the OTP and a one-tap link for same-device verification.
+[auth.email.template.confirmation]
+subject = "Verify your MilkyWay email"
+content_path = "./supabase/templates/confirmation.html"
+
 # MilkyWay-branded password reset email. Apply with `supabase config push`, or paste the
 # subject and the contents of supabase/templates/recovery.html into
 # Dashboard → Authentication → Emails → Templates → Reset Password.

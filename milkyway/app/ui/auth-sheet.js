@@ -8,6 +8,7 @@ import { h, icon, toast } from './dom.js';
 import { displayNameFromEmail, registrationIdentity, uniqueUsername } from '../data/usernames.js';
 import { ensureUserProfile } from '../data/profiles.js';
 import { EmailActionSheet } from './email-action-sheet.js';
+import { clearPendingEmailOtp, savePendingEmailOtp } from '../core/pending-email-otp.js';
 
 let nextAuthNoticeId = 0;
 
@@ -138,10 +139,6 @@ export class AuthSheet {
     passwordWrap.append(passwordError);
     const subtitle = h('p', { class: 'auth-subtitle' }, t('authSignInSubtitle'));
     const message = h('p', { class: 'auth-message', role: 'status', 'aria-live': 'polite' });
-    const confirmationNotice = h('button', {
-      class: 'auth-message auth-confirmation-notice', type: 'button', hidden: true,
-      'aria-haspopup': 'dialog', 'aria-live': 'polite',
-    }, t('confirmEmailSent'));
     const submit = h('button', { class: 'pill-btn hot wide auth-submit', type: 'submit' }, t('signIn'));
     const signupProgress = h('div', { class: 'auth-signup-progress', hidden: true, 'aria-hidden': 'true' },
       h('span'), h('span'));
@@ -165,11 +162,7 @@ export class AuthSheet {
       message.textContent = '';
       authNoticeSheet.open(notice, { onAccept, acceptLabel });
     };
-    confirmationNotice.setAttribute('aria-controls', emailActionSheet.sheet.root.id);
     let submittedEmail = '';
-    confirmationNotice.addEventListener('click', () => {
-      emailActionSheet.open({ email: submittedEmail, kind: 'confirm' });
-    });
     const close = h('button', {
       class: 'auth-close', type: 'button', 'aria-label': t('close'), title: t('close'),
       onclick: () => this.sheet.close(),
@@ -182,7 +175,6 @@ export class AuthSheet {
           return;
         }
         forgotPassword.disabled = true;
-        confirmationNotice.hidden = true;
         message.textContent = t('loading');
         try {
           const sb = await supabase();
@@ -207,7 +199,6 @@ export class AuthSheet {
           return;
         }
         magicLink.disabled = true;
-        confirmationNotice.hidden = true;
         message.textContent = t('loading');
         try {
           const sb = await supabase();
@@ -356,7 +347,6 @@ export class AuthSheet {
       password.minLength = creating ? 8 : 0;
       password.placeholder = t(creating ? 'newPasswordPlaceholder' : 'passwordPlaceholder');
       message.textContent = '';
-      confirmationNotice.hidden = true;
       for (const input of fieldErrors.keys()) {
         input.removeAttribute('aria-invalid');
         fieldErrors.get(input).textContent = '';
@@ -367,7 +357,6 @@ export class AuthSheet {
     signUpMode.addEventListener('click', () => setMode('signup'));
     signupBack.addEventListener('click', () => setSignupStep(1));
     email.addEventListener('input', () => {
-      if (!confirmationNotice.hidden) confirmationNotice.hidden = true;
       if (mode === 'signup' && signupStep === 2) setSignupStep(1);
     });
     const form = h('form', {
@@ -392,7 +381,6 @@ export class AuthSheet {
         google.disabled = true;
         forgotPassword.disabled = true;
         magicLink.disabled = true;
-        confirmationNotice.hidden = true;
         submit.dataset.loading = 'true';
         message.textContent = t('loading');
         if (firstStep) {
@@ -439,6 +427,13 @@ export class AuthSheet {
               return;
             }
             renderUsernameSuggestions([]);
+            savePendingEmailOtp({
+              email: normalizedEmail,
+              fullName: identity.displayName,
+              username: identity.username,
+              phone: phoneDigits,
+              resendAvailableAt: Date.now() + 60_000,
+            });
             result = await sb.auth.signUp({
               email: normalizedEmail,
               password: password.value,
@@ -462,25 +457,38 @@ export class AuthSheet {
           const { data, error } = result;
           if (error) throw error;
           if (mode === 'signup' && data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+            clearPendingEmailOtp();
             showAuthNotice(t('authEmailAlreadyRegistered'), () => {
               setMode('signin');
               password.focus();
             }, 'authModeSignIn');
             return;
           }
-          if (mode === 'signup' && data.user?.id && identity && data.session) {
-            await ensureUserProfile(sb, data.user, identity);
-          }
-          password.value = '';
-          phone.value = '';
-          if (mode === 'signup' && !data.session) {
-            submittedEmail = normalizedEmail;
-            message.textContent = '';
-            confirmationNotice.textContent = t('confirmEmailSent');
-            confirmationNotice.hidden = false;
-            emailActionSheet.open({ email: submittedEmail, kind: 'confirm' });
+          if (mode === 'signup') {
+            if (!data.user?.id || !identity) throw new Error(t('authGenericError'));
+            savePendingEmailOtp({
+              email: normalizedEmail,
+              fullName: identity.displayName,
+              username: identity.username,
+              phone: normalizePhoneDigits(phone.value),
+              userId: data.user.id,
+              resendAvailableAt: Date.now() + 60_000,
+            });
+            password.value = '';
+            phone.value = '';
+            if (data.user.email_confirmed_at || data.user.confirmed_at) {
+              if (data.session) await ensureUserProfile(sb, data.user, identity);
+              clearPendingEmailOtp();
+              message.textContent = '';
+              this.sheet.close();
+              toast(t('accountCreated'));
+              return;
+            }
+            this.sheet.close();
+            dispatchEvent(new CustomEvent('mw:email-otp-required'));
             return;
           }
+          password.value = '';
           message.textContent = '';
           this.sheet.close();
           toast(mode === 'signup' ? t('accountCreated') : '✓');
@@ -497,6 +505,8 @@ export class AuthSheet {
             || /mw_phone_already_registered|mw_account_private_phone_idx|phone.{0,30}already registered/i.test(detail)
           );
           if (phoneConflict || (mode === 'signup' && /database error saving new user/i.test(detail))) {
+            try { clearPendingEmailOtp(); }
+            catch (clearError) { console.error('[auth] rejected signup pending state could not be cleared', clearError); }
             phoneError.textContent = t(phoneConflict ? 'authPhoneAlreadyRegistered' : 'authPhoneCouldNotBeVerified');
             phone.setAttribute('aria-invalid', 'true');
             showAuthNotice(phoneError.textContent, () => phone.focus());
@@ -505,6 +515,8 @@ export class AuthSheet {
           toast(detail || authError(error));
           showAuthNotice(authError(error), () => {
             if (isDuplicateEmailError(error)) {
+              try { clearPendingEmailOtp(); }
+              catch (clearError) { console.error('[auth] duplicate-email pending state could not be cleared', clearError); }
               setMode('signin');
               password.focus();
             } else form.requestSubmit();
@@ -532,7 +544,6 @@ export class AuthSheet {
     magicLink,
     submit,
     message,
-    confirmationNotice,
     authDivider,
     google,
     policyLink);

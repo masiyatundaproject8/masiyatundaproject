@@ -33,6 +33,7 @@ if (typeof AbortSignal !== 'undefined') {
 }
 import { bus, idle } from './events.js';
 import { loadSupabase } from './sdk.js';
+import { emailOtpRequired } from './pending-email-otp.js';
 
 export const AUTHENTICATION_REQUIRED_EVENT = 'mw:authentication-required';
 
@@ -214,7 +215,7 @@ export const auth = {
     const meta = session?.user?.user_metadata || {};
     return meta.display_name || meta.full_name || session?.user?.email?.split('@')[0] || 'Guest';
   },
-  signedIn: () => Boolean(session?.user?.id && session?.access_token),
+  signedIn: () => Boolean(session?.user?.id && session?.access_token && !emailOtpRequired(session.user)),
 };
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -238,7 +239,8 @@ function isProtectedMutation(address, method) {
 function enforceAuthenticatedMutation(input, method) {
   const address = requestAddress(input);
   if (!isProtectedMutation(address, method) || auth.signedIn()) return;
-  dispatchEvent(new CustomEvent(AUTHENTICATION_REQUIRED_EVENT, {
+  if (emailOtpRequired(auth.user)) dispatchEvent(new CustomEvent('mw:email-otp-required'));
+  else dispatchEvent(new CustomEvent(AUTHENTICATION_REQUIRED_EVENT, {
     detail: { reason: 'signup', path: address.pathname },
   }));
   const error = new Error('Sign in or create an account to continue.');
