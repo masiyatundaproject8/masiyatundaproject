@@ -331,6 +331,7 @@ test('email OTP signup is persistent, verified before access, and supports email
   assert.match(settings, /emailActionSheet\.open\(\{ email, kind: 'change' \}\)/);
   assert.match(passwordSheet, /sb\.auth\.updateUser\(\{ password: this\.password\.value \}\)/);
   assert.match(passwordSheet, /this\.password\.value\.length < \(this\.recovery \? 6 : 8\)/);
+  assert.match(passwordSheet, /passwordRecoveryNewLabel/);
   assert.match(passwordSheet, /cleanRecoveryUrl\(\)/);
   assert.match(passwordSheet, /this\.password\.value !== this\.confirmation\.value/);
   assert.match(passwordSheet, /passwordUpdateFailed/);
@@ -351,6 +352,8 @@ test('email OTP signup is persistent, verified before access, and supports email
   assert.match(strings, /passwordRecoveryReady: 'Weka nenosiri jipya/);
   assert.match(strings, /passwordRecoveryRule: 'Password must be at least 6 characters\.'/);
   assert.match(strings, /passwordRecoveryRule: 'Nenosiri liwe na herufi 6 au zaidi\.'/);
+  assert.match(strings, /passwordRecoveryNewLabel: 'Password mpya'/);
+  assert.match(strings, /passwordRecoveryConfirm: 'Thibitisha password mpya'/);
   assert.match(readFileSync(new URL('../milkyway/sw.js', import.meta.url), 'utf8'), /app\/ui\/forgot-password-sheet\.js/);
   assert.match(styles, /\.auth-confirmation-actions \{ display: grid/);
   assert.match(styles, /\.password-sheet-actions \{ display: grid/);

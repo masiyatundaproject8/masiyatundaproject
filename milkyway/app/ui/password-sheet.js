@@ -55,8 +55,9 @@ export class PasswordSheet {
       type: 'button',
       onclick: () => this.sheet.close(),
     }, t('cancel'));
+    this.passwordLabel = h('label', { class: 'auth-label', for: this.password.id }, t('newPassword'));
     this.passwordWrap = h('div', { class: 'auth-field-wrap' },
-      h('label', { class: 'auth-label', for: this.password.id }, t('newPassword')),
+      this.passwordLabel,
       passwordControl(this.password));
     this.confirmationLabel = h('label', { class: 'auth-label', for: this.confirmation.id }, t('confirmPassword'));
     this.confirmationWrap = h('div', { class: 'auth-field-wrap' },
@@ -85,8 +86,11 @@ export class PasswordSheet {
     this.password.minLength = recovery ? 6 : 8;
     this.confirmation.minLength = recovery ? 6 : 8;
     this.password.placeholder = t(recovery ? 'passwordRecoveryPlaceholder' : 'newPasswordPlaceholder');
+    this.passwordLabel.textContent = t(recovery ? 'passwordRecoveryNewLabel' : 'newPassword');
+    this.password.setAttribute('aria-label', this.passwordLabel.textContent);
     this.confirmationLabel.textContent = t(recovery ? 'passwordRecoveryConfirm' : 'confirmPassword');
-    this.saveButton.textContent = t(recovery ? 'confirm' : 'save');
+    this.confirmation.setAttribute('aria-label', this.confirmationLabel.textContent);
+    this.saveButton.textContent = t('save');
     hidePassword(this.password);
     hidePassword(this.confirmation);
     this.password.removeAttribute('aria-invalid');
