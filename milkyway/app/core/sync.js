@@ -52,10 +52,18 @@ export function resource(key, fetcher, { maxAge = 60_000, scope = true, persist 
       if (value !== undefined) fn(value, 'memory');
       return () => subscribers.delete(fn);
     },
+    /** Seeds an immediate in-memory view without replacing the durable cache. */
+    seed(next) {
+      if (value !== undefined || next === undefined) return false;
+      publish(next, 'cache');
+      return true;
+    },
     /** Cached copy first (instant), then a quiet background refresh when stale. */
     async load() {
       const cached = await hydrate();
-      if (cached === undefined || store.age(fullKey()) > maxAge) api.refresh();
+      const needsRefresh = cached === undefined || store.age(fullKey()) > maxAge;
+      if (cached === undefined && value !== undefined) store.set(fullKey(), persist(value));
+      if (needsRefresh) api.refresh();
       return value;
     },
     refresh() {

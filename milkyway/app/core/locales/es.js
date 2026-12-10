@@ -38,6 +38,8 @@ export const esSupplement = {
   emptyFollowing: 'Sigue a los creadores para completar este feed',
   emptyFriends: 'Siga a las personas mutuamente para ver sus publicaciones aquí.',
   feedLoadFailed: 'No se pudieron cargar las publicaciones. Comprueba tu conexión y vuelve a intentarlo.',
+  offlineShowingSavedPosts: 'Sin conexión - se muestran las publicaciones guardadas',
+  feedRefreshFailedSaved: 'No se pudo actualizar - se muestran las publicaciones guardadas',
   showMore: 'Cargar más',
   signUp: 'Regístrate',
   authSignUpStepOneSubtitle: 'Empieza con tu correo electrónico y una contraseña.',

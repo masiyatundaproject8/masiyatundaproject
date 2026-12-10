@@ -159,8 +159,9 @@ test('sign-in keeps stored sessions, bypasses cached Supabase responses, and dis
   assert.match(cache, /request\.headers\.has\('apikey'\)/);
   assert.match(cache, /const supabaseServiceRequest = address\.hostname\.endsWith\('\.supabase\.co'\)/);
   assert.match(cache, /SUPABASE_SDK\.test\(address\.pathname\)\) event\.respondWith\(freshAsset\(event, cdn\)\)/);
-  assert.match(worker, /milkyway-v264-email-otp-gate/);
-  assert.match(worker, /fetch\(event\.request, \{ cache: 'no-cache' \}\)/);
+  assert.match(worker, /milkyway-v265-feed-offline-cache/);
+  assert.match(cache, /async function page\(event\)/);
+  assert.match(cache, /Serve the saved shell without waiting for the network/);
 });
 
 test('device tiers and responsive shells cover phone, tablet, and desktop layouts', () => {
@@ -182,7 +183,7 @@ test('device tiers and responsive shells cover phone, tablet, and desktop layout
   assert.match(styles, /html\[data-device="desktop"\] \.bottombar/);
   assert.match(styles, /html\[data-device="desktop"\] \.call-local/);
   assert.match(styles, /-webkit-text-size-adjust:\s*100%;\s*text-size-adjust:\s*100%/);
-  assert.match(worker, /milkyway-v264-email-otp-gate/);
+  assert.match(worker, /milkyway-v265-feed-offline-cache/);
   assert.match(worker, /app\/app\.css\?v=43/);
 });
 
@@ -1446,9 +1447,17 @@ test('Orbit feed subscribes to global post changes and Supabase publishes mw_pos
   assert.match(view, /if \(!isOnline\(\)\) return this\.\S+\('offline'\)/);
   assert.match(view, /feed-offline-notice/);
   assert.match(view, /this\.#updateOfflineNotice\(\)/);
-  assert.match(view, /this\.offlineNotice\.hidden = isOnline\(\)/);
-  assert.doesNotMatch(view, /hasCachedPosts/);
-  assert.match(feed, /const persist = value => \{\s*const limit = config\.feed\.cacheLimit/);
+  assert.match(view, /this\.offlineNotice\.hidden = isOnline\(\) && !failed/);
+  assert.match(view, /offlineShowingSavedPosts/);
+  assert.match(view, /feedRefreshFailedSaved/);
+  assert.match(view, /addEventListener\('online', \(\) => this\.#refreshOnlineFeed\(\)\)/);
+  assert.match(view, /document\.addEventListener\('visibilitychange'/);
+  assert.match(view, /if \(!source \|\| navigator\.onLine === false\) return/);
+  assert.match(feed, /localStorage\.setItem\(localFeedCacheKey/);
+  assert.match(feed, /cacheVersion: FEED_CACHE_VERSION,\s*userId,\s*scope,\s*cachedAt/);
+  assert.match(feed, /const localCache = readLocalFeed\(userId, scope\);\s*if \(localCache\) source\.seed\(localCache\)/);
+  assert.match(sync, /seed\(next\) \{\s*if \(value !== undefined \|\| next === undefined\) return false/);
+  assert.match(sync, /if \(cached === undefined && value !== undefined\) store\.set\(fullKey\(\), persist\(value\)\)/);
   assert.match(sync, /store\.set\(k, persist\(next\)\)/);
   assert.match(signals, /add column if not exists sender_id uuid/i);
   assert.match(signals, /sender_id::text = \(select auth\.uid\(\)\)::text/);
@@ -1461,7 +1470,7 @@ test('Orbit feed subscribes to global post changes and Supabase publishes mw_pos
   assert.match(cache, /fetch\(request, \{ cache: 'no-cache' \}\)[\s\S]*try \{\s*return await refresh\(\);\s*\} catch \{\s*return saved \|\|/);
   assert.doesNotMatch(worker, /savedVideo|VIDEO_CACHES|mw-reconnect|caches\.open\('mw-media-v1'\)/);
   assert.match(worker, /directMedia:\s*true/);
-  assert.match(worker, /milkyway-v264-email-otp-gate/);
+  assert.match(worker, /milkyway-v265-feed-offline-cache/);
 });
 
 test('DM call schema migration repairs call columns and reloads PostgREST schema', () => {
@@ -1953,7 +1962,7 @@ test('LIVE hidden-tab lifecycle rests viewers and preserves active hosts for ret
   assert.match(css, /\.live-resting-art svg/);
   assert.match(css, /--mw-live-rest-image/);
   assert.match(index, /app\/app\.css\?v=43/);
-  assert.match(worker, /milkyway-v264-email-otp-gate/);
+  assert.match(worker, /milkyway-v265-feed-offline-cache/);
   assert.match(worker, /app\/app\.css\?v=43/);
 });
 
@@ -2911,6 +2920,8 @@ test('app checks deployment version without caching and offers refresh for stale
   assert.match(cache, /async function freshAsset\(event, name\)/);
   assert.match(cache, /request\.destination === 'script' \|\| request\.destination === 'style'/);
   assert.match(cache, /fetch\(request, \{ cache: 'reload' \}\)/);
+  assert.match(cache, /if \(requireFresh && saved && self\.navigator\.onLine === false\)/);
+  assert.match(cache, /catch \{\s*if \(saved\) \{\s*keep\(event, refresh\.catch\(\(\) => \{\}\)\);\s*return saved;/);
   assert.match(cache, /if \(saved\)\s*\{\s*keep\(event, refresh\.catch\(\(\) => \{\}\)\);\s*return saved;/);
   assert.match(build, /CF_PAGES_COMMIT_SHA/);
   assert.match(build, /app-version\.json/);
@@ -2940,14 +2951,15 @@ test('media uploads stay optimized while Orbit media bypasses stale offline cach
   assert.match(viewer, /device\.saveData \? 0 : device\.slowNetwork \? 1 : 2/);
   assert.match(serviceWorker, /directMedia:\s*true/);
   assert.match(serviceWorker, /milkyway-images.*mw-media-v1.*mw-feed-videos.*mw-offline-videos/);
-  assert.match(cache, /options\.directMedia && !shellImage/);
+  assert.match(cache, /options\.directMedia && !shellImage[\s\S]*request\.destination === 'image' && !publicSupabaseImage/);
+  assert.match(cache, /publicSupabaseImage[\s\S]*event\.respondWith\(optimizedImage\(event\)\)/);
   assert.doesNotMatch(serviceWorker, /savedVideo|VIDEO_CACHES|mw-reconnect/);
   assert.doesNotMatch(media, /mw_cdn_off|disableCdn|sessionStorage/);
   assert.match(media, /return typeof url === 'string' \? url : ''/);
   assert.match(cache, /response\.ok \|\| response\.type === 'opaque'/);
   assert.match(cache, /cache\.put\(request, response\.clone\(\)\)/);
   assert.doesNotMatch(cache, /IMAGE_LIMIT|IMAGE_MAX_BYTES/);
-  assert.match(cache, /address\.pathname\.startsWith\('\/storage\/v1\/object\/public\/portfolio\/'\)/);
+  assert.match(cache, /address\.pathname\.startsWith\('\/storage\/v1\/object\/public\/'\)/);
   assert.match(updater, /navigator\.storage\?\.persist/);
 });
 

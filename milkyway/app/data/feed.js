@@ -46,17 +46,55 @@ export async function fetchSharedPost(id) {
 
 const feeds = new Map();
 const feedKey = scope => `${auth.userId || 'guest'}:${scope}`;
+const LOCAL_FEED_CACHE = 'mw_feed_cache_v1:';
+const FEED_CACHE_VERSION = 1;
 let postsChannel = null;
 let postsStart = null;
 let postsRefresh = 0;
+const limitFeed = value => {
+  const posts = Array.isArray(value?.posts) ? value.posts : [];
+  const limit = config.feed.cacheLimit;
+  if (posts.length <= limit) return { posts, next: value?.next || null };
+  const last = posts[limit - 1];
+  return { posts: posts.slice(0, limit), next: last?.createdAt || last?.created_at || value?.next || null };
+};
+const localFeedCacheKey = (userId, scope) => `${LOCAL_FEED_CACHE}${encodeURIComponent(userId)}:${scope}`;
+function readLocalFeed(userId, scope) {
+  try {
+    const raw = localStorage.getItem(localFeedCacheKey(userId, scope));
+    if (!raw) return null;
+    const cached = JSON.parse(raw);
+    if (cached?.cacheVersion !== FEED_CACHE_VERSION || cached.userId !== userId
+      || cached.scope !== scope || !Array.isArray(cached.posts) || !Number.isFinite(cached.cachedAt)) return null;
+    return { ...limitFeed(cached), cacheVersion: FEED_CACHE_VERSION, userId, scope, cachedAt: cached.cachedAt };
+  } catch (error) {
+    console.warn('[feed] local cache could not be read', error);
+    return null;
+  }
+}
+function writeLocalFeed(userId, scope, record) {
+  try {
+    localStorage.setItem(localFeedCacheKey(userId, scope), JSON.stringify(record));
+  } catch (error) {
+    console.warn('[feed] local cache could not be saved', error);
+  }
+}
 export function feed(scope = 'foryou') {
   const key = feedKey(scope);
   if (feeds.has(key)) return feeds.get(key);
+  const userId = auth.userId || 'guest';
   // The device keeps only the newest posts; the cursor is moved so paging resumes right after them.
+  const cacheRecord = (value, cachedAt = Date.now()) => ({
+    ...limitFeed(value),
+    cacheVersion: FEED_CACHE_VERSION,
+    userId,
+    scope,
+    cachedAt,
+  });
   const persist = value => {
-    const limit = config.feed.cacheLimit;
-    if (!value?.posts || value.posts.length <= limit) return value;
-    return { posts: value.posts.slice(0, limit), next: value.posts[limit - 1].createdAt };
+    const record = cacheRecord(value);
+    writeLocalFeed(userId, scope, record);
+    return record;
   };
   // For You retains its loaded pages on refresh; scoped feeds replace data so unfollowed authors are removed.
   const refreshFirstPage = () => fetchPage(scope).then(page => {
@@ -71,6 +109,8 @@ export function feed(scope = 'foryou') {
     persist,
     onError: error => console.warn('[feed] refresh failed', error),
   });
+  const localCache = readLocalFeed(userId, scope);
+  if (localCache) source.seed(localCache);
   const throwIfUnavailable = value => {
     if (source.error && !Array.isArray(value?.posts)) throw source.error;
     return value;
@@ -78,7 +118,25 @@ export function feed(scope = 'foryou') {
   let loadingMore = null;
   const api = {
     source,
-    load: () => source.load().then(throwIfUnavailable),
+    async load() {
+      const cached = await source.load();
+      let value = source.value || cached;
+      if (localCache && localCache.cachedAt > (Number(value?.cachedAt) || 0)) {
+        source.mutate(localCache);
+        value = source.value;
+      }
+      if (Array.isArray(value?.posts)) {
+        const hasContext = value.cacheVersion === FEED_CACHE_VERSION
+          && value.userId === userId && value.scope === scope && Number.isFinite(value.cachedAt);
+        if (!hasContext) {
+          source.mutate(value);
+          value = source.value;
+        } else if (value !== localCache) {
+          writeLocalFeed(userId, scope, cacheRecord(value, value.cachedAt));
+        }
+      }
+      return throwIfUnavailable(value);
+    },
     refresh: () => source.refresh().then(throwIfUnavailable),
     /** Appends the next page; the device copy keeps only the newest posts. */
     more() {

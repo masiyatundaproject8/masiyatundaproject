@@ -1,6 +1,6 @@
 // Shared caching for the site and MilkyWay service workers (loaded with importScripts).
 // Pages are served from the saved shell and refreshed quietly; scripts and styles prefer the network with an offline fallback.
-// The app entry and Messages modules require a fresh response and never use a stale script fallback.
+// The app entry and Messages modules prefer a fresh response but fall back to their saved copy offline.
 // Viewed pictures stay in Cache Storage for offline use, including cross-origin opaque responses.
 // When a page arrives from the network with new content (a new deploy), its scripts and styles are fetched
 // fresh for a short window so a new page never runs with old code.
@@ -109,14 +109,16 @@
         keep(event, save(name, key, response.clone()));
         return response;
       });
+      if (requireFresh && saved && self.navigator.onLine === false) {
+        keep(event, refresh.catch(() => {}));
+        return saved;
+      }
       try {
         return await timeout(refresh, requireFresh ? MODULE_TIMEOUT : ASSET_TIMEOUT);
       } catch (error) {
-        if (!requireFresh) {
-          if (saved) {
-            keep(event, refresh.catch(() => {}));
-            return saved;
-          }
+        if (saved) {
+          keep(event, refresh.catch(() => {}));
+          return saved;
         }
         throw error;
       }
@@ -193,11 +195,11 @@
       const address = new URL(request.url);
       const shellImage = address.origin === self.location.origin
         && /^\/milkyway\/(?:brand\/|icon-\d+\.png$|favicon\.ico$)/i.test(address.pathname);
-      if (options.directMedia && !shellImage
-        && (request.destination === 'image' || request.destination === 'video')) return;
       const publicSupabaseImage = address.hostname.endsWith('.supabase.co')
         && address.pathname.startsWith('/storage/v1/object/public/')
         && (request.destination === 'image' || /\.(?:jpe?g|png|webp|gif|avif)$/i.test(address.pathname));
+      if (options.directMedia && !shellImage
+        && (request.destination === 'video' || (request.destination === 'image' && !publicSupabaseImage))) return;
       const supabaseServiceRequest = address.hostname.endsWith('.supabase.co')
         && /\/(?:auth|rest|functions|realtime|storage)\/v1\//.test(address.pathname)
         && !publicSupabaseImage;

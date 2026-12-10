@@ -38,6 +38,8 @@ export const frSupplement = {
   emptyFollowing: 'Suivez des créateurs pour alimenter ce fil',
   emptyFriends: 'Suivez-vous mutuellement pour voir leurs publications ici',
   feedLoadFailed: 'Impossible de charger les publications. Vérifiez votre connexion et réessayez.',
+  offlineShowingSavedPosts: 'Hors ligne - affichage des publications enregistrées',
+  feedRefreshFailedSaved: 'Actualisation impossible - affichage des publications enregistrées',
   showMore: 'Charger davantage',
   signUp: 'S’inscrire',
   authSignUpStepOneSubtitle: 'Commencez avec votre adresse e-mail et un mot de passe.',

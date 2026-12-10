@@ -40,6 +40,8 @@ export const arSupplement = {
     emptyFollowing: 'تابع المبدعين لعرض منشوراتهم في هذا الموجز',
     emptyFriends: 'تابعوا بعضكم بعضًا لرؤية منشوراتهم هنا',
     feedLoadFailed: 'تعذر تحميل المنشورات. تحقق من اتصالك وحاول مرة أخرى.',
+    offlineShowingSavedPosts: 'غير متصل - يتم عرض المنشورات المحفوظة',
+    feedRefreshFailedSaved: 'تعذر التحديث - يتم عرض المنشورات المحفوظة',
     showMore: 'تحميل المزيد',
     signUp: 'إنشاء حساب',
     authSignUpStepOneSubtitle: 'ابدأ ببريدك الإلكتروني وكلمة المرور.',

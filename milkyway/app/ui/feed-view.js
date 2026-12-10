@@ -71,10 +71,10 @@ export class FeedView {
     this.surface = h('div', { class: 'feed-pager', tabindex: '0', 'aria-roledescription': 'carousel', 'aria-label': 'Feed' });
     root.append(this.surface, this.status, this.offlineNotice);
     bus.on('offline', () => this.#updateOfflineNotice());
-    bus.on('online', () => {
-      this.#updateOfflineNotice();
-      this.source?.refresh().then(() => this.#updateOfflineNotice())
-        .catch(() => this.#updateOfflineNotice());
+    bus.on('online', () => this.#updateOfflineNotice());
+    addEventListener('online', () => this.#refreshOnlineFeed());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) this.#refreshOnlineFeed();
     });
     document.addEventListener('mw:sheetchange', () => {
       this.statusSuppressed = [...document.querySelectorAll('.sheet-layer')].some(layer => !layer.hidden);
@@ -379,7 +379,24 @@ export class FeedView {
   }
 
   #updateOfflineNotice() {
-    this.offlineNotice.hidden = isOnline();
+    const hasPosts = this.pager.items.some(post => post && !post.kind && post.id && !deletedPosts.has(post.id));
+    const failed = Boolean(this.source?.source?.error);
+    this.offlineNotice.textContent = !isOnline() && hasPosts
+      ? t('offlineShowingSavedPosts')
+      : failed && hasPosts ? t('feedRefreshFailedSaved') : t('offline');
+    this.offlineNotice.hidden = isOnline() && !failed;
+  }
+
+  #refreshOnlineFeed() {
+    this.#updateOfflineNotice();
+    const source = this.source;
+    if (!source || navigator.onLine === false) return;
+    source.refresh().then(() => {
+      if (source === this.source) this.#emptyCheck(source);
+    }).catch(error => {
+      console.warn('[feed] reconnect refresh failed', error);
+      this.#updateOfflineNotice();
+    });
   }
 
   #emptyCheck(source = this.source) {
