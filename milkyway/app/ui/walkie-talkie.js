@@ -277,7 +277,7 @@ export class WalkieTalkieView {
     this.targetCount = targets.length;
     const options = [h('option', { value: '' }, t('chooseConversation'))];
     if (dmRooms.length) options.push(h('optgroup', { label: t('chats') },
-      ...dmRooms.map(room => h('option', { value: `dm:${room.id}` }, room.name)));
+      ...dmRooms.map(room => h('option', { value: `dm:${room.id}` }, room.name))));
     if (activeGroups.length) options.push(h('optgroup', { label: t('groups') },
       ...activeGroups.map(group => h('option', { value: `group:${group.id}` }, group.name || t('groupChat')))));
     this.target.replaceChildren(...options);

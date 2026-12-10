@@ -126,7 +126,7 @@ test('people search prioritizes new profiles, separates unique handles from name
   assert.match(usernames, /safePublicText\(requestedDisplayName\)/);
   assert.match(usernames, /usernameAvailable\(sb, requested, excludeId\)/);
   assert.doesNotMatch(usernames, /usernameAvailable\(sb,\s*displayName/);
-  assert.match(auth, /requestedDisplayName: displayName\.value/);
+  assert.match(auth, /requestedDisplayName: displayNameFromEmail\(normalizeAuthEmail\(email\.value\)\)/);
   assert.match(auth, /full_name: identity\.displayName/);
   assert.match(auth, /ensureUserProfile\(sb, data\.user, identity\)/);
   assert.match(profiles, /profiles\.update\(\{/);
@@ -159,7 +159,7 @@ test('sign-in keeps stored sessions, bypasses cached Supabase responses, and dis
   assert.match(cache, /request\.headers\.has\('apikey'\)/);
   assert.match(cache, /const supabaseServiceRequest = address\.hostname\.endsWith\('\.supabase\.co'\)/);
   assert.match(cache, /SUPABASE_SDK\.test\(address\.pathname\)\) event\.respondWith\(freshAsset\(event, cdn\)\)/);
-  assert.match(worker, /milkyway-v262-offline-feed-walkie/);
+  assert.match(worker, /milkyway-v263-two-step-signup/);
   assert.match(worker, /fetch\(event\.request, \{ cache: 'no-cache' \}\)/);
 });
 
@@ -182,8 +182,8 @@ test('device tiers and responsive shells cover phone, tablet, and desktop layout
   assert.match(styles, /html\[data-device="desktop"\] \.bottombar/);
   assert.match(styles, /html\[data-device="desktop"\] \.call-local/);
   assert.match(styles, /-webkit-text-size-adjust:\s*100%;\s*text-size-adjust:\s*100%/);
-  assert.match(worker, /milkyway-v262-offline-feed-walkie/);
-  assert.match(worker, /app\/app\.css\?v=41/);
+  assert.match(worker, /milkyway-v263-two-step-signup/);
+  assert.match(worker, /app\/app\.css\?v=42/);
 });
 
 test('Orbit video sound defaults to on and the processing logo stays in normal layout flow', () => {
@@ -1442,7 +1442,7 @@ test('Orbit feed subscribes to global post changes and Supabase publishes mw_pos
   assert.match(cache, /fetch\(request, \{ cache: 'no-cache' \}\)[\s\S]*try \{\s*return await refresh\(\);\s*\} catch \{\s*return saved \|\|/);
   assert.doesNotMatch(worker, /savedVideo|VIDEO_CACHES|mw-reconnect|caches\.open\('mw-media-v1'\)/);
   assert.match(worker, /directMedia:\s*true/);
-  assert.match(worker, /milkyway-v262-offline-feed-walkie/);
+  assert.match(worker, /milkyway-v263-two-step-signup/);
 });
 
 test('DM call schema migration repairs call columns and reloads PostgREST schema', () => {
@@ -1933,9 +1933,9 @@ test('LIVE hidden-tab lifecycle rests viewers and preserves active hosts for ret
   assert.match(liveView, /removeEventListener\('visibilitychange', onHostVisibility\)/);
   assert.match(css, /\.live-resting-art svg/);
   assert.match(css, /--mw-live-rest-image/);
-  assert.match(index, /app\/app\.css\?v=41/);
-  assert.match(worker, /milkyway-v262-offline-feed-walkie/);
-  assert.match(worker, /app\/app\.css\?v=41/);
+  assert.match(index, /app\/app\.css\?v=42/);
+  assert.match(worker, /milkyway-v263-two-step-signup/);
+  assert.match(worker, /app\/app\.css\?v=42/);
 });
 
 test('LIVE directory handles missing and empty session tables without swallowing other errors', async () => {
@@ -2574,7 +2574,9 @@ test('registration prompts on protected actions without persistent guest feed bu
   const comments = readFileSync(new URL('../milkyway/app/ui/comments-sheet.js', import.meta.url), 'utf8');
   assert.match(auth, /auth\.signUp/);
   assert.match(auth, /emailRedirectTo/);
-  assert.match(auth, /passwordMismatch/);
+  assert.match(auth, /let signupStep = 1/);
+  assert.match(auth, /const firstStep = mode === 'signup' && signupStep === 1/);
+  assert.doesNotMatch(auth, /id: 'auth-(?:confirmation|display-name|whatsapp)'/);
   assert.match(auth, /confirmEmailSent/);
   assert.match(auth, /auth-field-error/);
   assert.match(auth, /auth-close/);
@@ -2611,12 +2613,33 @@ test('signup normalizes email, detects obfuscated duplicates, and returns verifi
   const names = readFileSync(new URL('../milkyway/app/data/usernames.js', import.meta.url), 'utf8');
   const main = readFileSync(new URL('../milkyway/app/main.js', import.meta.url), 'utf8');
   const config = readFileSync(new URL('../supabase/config.toml', import.meta.url), 'utf8');
+  const phoneMigration = readFileSync(new URL('../supabase/migrations/20261228_milkyway_signup_phone_claim.sql', import.meta.url), 'utf8');
   const strings = readFileSync(new URL('../milkyway/app/core/i18n.js', import.meta.url), 'utf8');
   assert.match(auth, /normalizeAuthEmail\(email\.value\)/);
   assert.match(auth, /data\.user && Array\.isArray\(data\.user\.identities\) && data\.user\.identities\.length === 0/);
   assert.match(auth, /emailRedirectTo: authCallbackRedirectTo\(\)/);
-  assert.match(auth, /requestedDisplayName: displayName\.value/);
+  assert.match(auth, /requestedDisplayName: displayNameFromEmail\(normalizeAuthEmail\(email\.value\)\)/);
   assert.match(auth, /displayNameFromEmail\(normalizeAuthEmail\(email\.value\)\)/);
+  assert.match(auth, /uniqueUsername\(sb, normalizedEmail\.split\('@'\)\[0\]/);
+  assert.match(auth, /novalidate: true/);
+  assert.match(auth, /phone\.required = stepTwo/);
+  assert.match(auth, /mw_phone: normalizedPhone/);
+  assert.match(auth, /phone_digits: phoneDigits/);
+  assert.match(auth, /authPhoneAlreadyRegistered/);
+  assert.match(auth, /database error saving new user/i);
+  assert.match(strings, /authPhoneCouldNotBeVerified:/);
+  assert.match(phoneMigration, /after insert on auth\.users/i);
+  assert.match(phoneMigration, /public\.mw_account_private/);
+  assert.match(phoneMigration, /existing\.raw_user_meta_data/);
+  assert.match(phoneMigration, /MW_PHONE_ALREADY_REGISTERED/);
+  assert.match(phoneMigration, /mw_account_private_phone_idx/);
+  assert.match(phoneMigration, /revoke all on function public\.mw_claim_signup_phone\(\) from public, anon, authenticated/i);
+  const repair = readFileSync(new URL('../supabase/milkyway-schema-repair.sql', import.meta.url), 'utf8');
+  const bootstrap = readFileSync(new URL('../supabase/milkyway-new-project-bootstrap.sql', import.meta.url), 'utf8');
+  for (const sql of [repair, bootstrap]) {
+    assert.match(sql, /supabase\/migrations\/20261228_milkyway_signup_phone_claim\.sql/);
+    assert.match(sql, /MW_PHONE_ALREADY_REGISTERED/);
+  }
   assert.match(auth, /data\.user\?\.id && identity && data\.session/);
   assert.match(auth, /toast\(detail \|\| authError\(error\)\)/);
   assert.match(auth, /ensureUserProfile\(sb, data\.user, identity\)/);

@@ -5,7 +5,7 @@ import { authErrorMessage, isDuplicateEmailError, normalizeAuthEmail } from '../
 import { bus } from '../core/events.js';
 import { Sheet } from './sheet.js';
 import { h, icon, toast } from './dom.js';
-import { displayNameFromEmail, registrationIdentity } from '../data/usernames.js';
+import { displayNameFromEmail, registrationIdentity, uniqueUsername } from '../data/usernames.js';
 import { ensureUserProfile } from '../data/profiles.js';
 import { EmailActionSheet } from './email-action-sheet.js';
 
@@ -37,10 +37,18 @@ function fieldError(input) {
   }
   if (input.validity.typeMismatch) return t('authInvalidEmail');
   if (input.validity.tooShort) return t('passwordRule');
-  if (input.type === 'tel' && input.validity.patternMismatch) return t('whatsappNumberRule');
+  if (input.type === 'tel' && !phoneDigitsValid(input.value)) return t('whatsappNumberRule');
   if (input.validity.patternMismatch) return t('usernameRule');
   return '';
 }
+
+const normalizePhoneDigits = value => String(value || '').replace(/\D/g, '');
+const phoneDigitsValid = value => {
+  const raw = String(value || '').trim();
+  const digits = normalizePhoneDigits(raw);
+  const compact = raw.replace(/[\s().-]/g, '');
+  return /^\+?[1-9][0-9]*$/.test(compact) && digits.length >= 8 && digits.length <= 15;
+};
 
 class AuthNoticeSheet {
   constructor() {
@@ -87,34 +95,24 @@ class AuthNoticeSheet {
 export class AuthSheet {
   constructor() {
     this.sheet = new Sheet({ title: t('signIn'), className: 'auth-sheet' });
-    const displayName = h('input', {
-      id: 'auth-display-name', class: 'field', type: 'text', autocomplete: 'name',
-      placeholder: t('displayNamePlaceholder'), 'aria-label': t('displayName'), maxlength: 80,
-    });
     const username = h('input', {
       id: 'auth-username', class: 'field', type: 'text', autocomplete: 'username', autocapitalize: 'none',
-      placeholder: t('usernameOptionalPlaceholder'), 'aria-label': t('username'), maxlength: 20,
+      placeholder: t('usernamePlaceholder'), 'aria-label': t('username'), maxlength: 20,
     });
     const email = h('input', {
       id: 'auth-email', class: 'field', type: 'email', autocomplete: 'email', inputmode: 'email', autocapitalize: 'none',
       placeholder: t('emailPlaceholder'),
       'aria-label': t('email'), required: true,
     });
-    const whatsapp = h('input', {
-      id: 'auth-whatsapp', class: 'field', type: 'tel', autocomplete: 'tel', inputmode: 'tel',
-      placeholder: t('whatsappNumberPlaceholder'), 'aria-label': t('whatsappNumber'),
-      pattern: '\\+[1-9][0-9]{7,14}',
+    const phone = h('input', {
+      id: 'auth-phone', class: 'field', type: 'tel', autocomplete: 'tel', inputmode: 'tel',
+      placeholder: t('whatsappNumberPlaceholder'), 'aria-label': t('whatsappNumber'), maxlength: 24,
+      pattern: '\\+?[1-9][0-9\\s().-]*[0-9]',
     });
     const password = h('input', {
       id: 'auth-password', class: 'field', type: 'password', autocomplete: 'current-password',
       placeholder: t('passwordPlaceholder'), 'aria-label': t('password'), required: true,
     });
-    const confirmation = h('input', {
-      id: 'auth-confirmation', class: 'field', type: 'password', autocomplete: 'new-password',
-      placeholder: t('confirmPasswordPlaceholder'), 'aria-label': t('confirmPassword'), minlength: 8,
-    });
-    const displayNameWrap = h('div', { class: 'auth-field-wrap', hidden: true },
-      h('label', { class: 'auth-label', for: displayName.id }, t('displayName')), displayName);
     const usernameWrap = h('div', { class: 'auth-field-wrap', hidden: true },
       h('label', { class: 'auth-label', for: username.id }, t('username')), username);
     const usernameSuggestions = h('div', {
@@ -122,27 +120,22 @@ export class AuthSheet {
     });
     const emailWrap = h('div', { class: 'auth-field-wrap' },
       h('label', { class: 'auth-label', for: email.id }, t('email')), email);
-    const whatsappWrap = h('div', { class: 'auth-field-wrap', hidden: true },
-      h('label', { class: 'auth-label', for: whatsapp.id }, t('whatsappNumber')), whatsapp);
+    const phoneWrap = h('div', { class: 'auth-field-wrap', hidden: true },
+      h('label', { class: 'auth-label', for: phone.id }, t('whatsappNumber')), phone);
     const passwordWrap = h('div', { class: 'auth-field-wrap' },
       h('label', { class: 'auth-label', for: password.id }, t('password')), passwordControl(password));
-    const confirmationWrap = h('div', { class: 'auth-field-wrap', hidden: true },
-      h('label', { class: 'auth-label', for: confirmation.id }, t('confirmPassword')), passwordControl(confirmation));
     const usernameError = h('span', { class: 'auth-field-error', id: 'auth-username-error', 'aria-live': 'polite' });
     const emailError = h('span', { class: 'auth-field-error', id: 'auth-email-error', 'aria-live': 'polite' });
-    const whatsappError = h('span', { class: 'auth-field-error', id: 'auth-whatsapp-error', 'aria-live': 'polite' });
+    const phoneError = h('span', { class: 'auth-field-error', id: 'auth-phone-error', 'aria-live': 'polite' });
     const passwordError = h('span', { class: 'auth-field-error', id: 'auth-password-error', 'aria-live': 'polite' });
-    const confirmationError = h('span', { class: 'auth-field-error', id: 'auth-confirmation-error', 'aria-live': 'polite' });
     username.setAttribute('aria-describedby', usernameError.id);
     email.setAttribute('aria-describedby', emailError.id);
-    whatsapp.setAttribute('aria-describedby', whatsappError.id);
+    phone.setAttribute('aria-describedby', phoneError.id);
     password.setAttribute('aria-describedby', passwordError.id);
-    confirmation.setAttribute('aria-describedby', confirmationError.id);
     usernameWrap.append(usernameSuggestions, usernameError);
     emailWrap.append(emailError);
-    whatsappWrap.append(whatsappError);
+    phoneWrap.append(phoneError);
     passwordWrap.append(passwordError);
-    confirmationWrap.append(confirmationError);
     const subtitle = h('p', { class: 'auth-subtitle' }, t('authSignInSubtitle'));
     const message = h('p', { class: 'auth-message', role: 'status', 'aria-live': 'polite' });
     const confirmationNotice = h('button', {
@@ -150,6 +143,11 @@ export class AuthSheet {
       'aria-haspopup': 'dialog', 'aria-live': 'polite',
     }, t('confirmEmailSent'));
     const submit = h('button', { class: 'pill-btn hot wide auth-submit', type: 'submit' }, t('signIn'));
+    const signupProgress = h('div', { class: 'auth-signup-progress', hidden: true, 'aria-hidden': 'true' },
+      h('span'), h('span'));
+    const signupBack = h('button', {
+      class: 'link auth-signup-back', type: 'button', hidden: true,
+    }, t('authBack'));
     const signInMode = h('button', {
       class: 'auth-mode-button is-active', type: 'button', 'aria-pressed': 'true',
     }, t('authModeSignIn'));
@@ -160,6 +158,7 @@ export class AuthSheet {
       class: 'auth-mode-switcher', role: 'group', 'aria-label': t('authModeLabel'),
     }, signInMode, signUpMode);
     const policyLink = h('a', { class: 'link center', href: '/privacy.html' }, t('privacyPolicy'));
+    const authDivider = h('div', { class: 'auth-divider', 'aria-hidden': 'true' }, h('span'), h('b', {}, t('or')), h('span'));
     const emailActionSheet = new EmailActionSheet();
     const authNoticeSheet = new AuthNoticeSheet();
     const showAuthNotice = (notice, onAccept, acceptLabel = 'authTryAgain') => {
@@ -252,9 +251,9 @@ export class AuthSheet {
       this.sheet.close();
     });
     let mode = 'signin';
+    let signupStep = 1;
     const fieldErrors = new Map([
-      [username, usernameError], [email, emailError], [whatsapp, whatsappError],
-      [password, passwordError], [confirmation, confirmationError],
+      [username, usernameError], [email, emailError], [phone, phoneError], [password, passwordError],
     ]);
     const validate = input => {
       const error = fieldErrors.get(input);
@@ -289,10 +288,47 @@ export class AuthSheet {
       message.textContent = '';
       showAuthNotice(error, () => username.focus());
     };
+    const setSignupStep = step => {
+      signupStep = step === 2 ? 2 : 1;
+      const stepTwo = mode === 'signup' && signupStep === 2;
+      signupProgress.hidden = mode !== 'signup';
+      signupProgress.setAttribute('aria-hidden', String(mode !== 'signup'));
+      signupProgress.children[0].classList.toggle('is-active', signupStep === 1);
+      signupProgress.children[1].classList.toggle('is-active', signupStep === 2);
+      signupBack.hidden = !stepTwo;
+      modeSwitcher.hidden = stepTwo;
+      usernameWrap.hidden = !stepTwo;
+      phoneWrap.hidden = !stepTwo;
+      emailWrap.hidden = stepTwo;
+      passwordWrap.hidden = stepTwo;
+      username.required = stepTwo;
+      phone.required = stepTwo;
+      email.required = !stepTwo;
+      password.required = !stepTwo;
+      password.minLength = mode === 'signup' && !stepTwo ? 8 : 0;
+      forgotPassword.hidden = mode === 'signup';
+      forgotPassword.disabled = mode === 'signup';
+      magicLink.hidden = mode === 'signup';
+      magicLink.disabled = mode === 'signup';
+      google.hidden = stepTwo;
+      authDivider.hidden = stepTwo;
+      policyLink.hidden = stepTwo;
+      submit.textContent = mode === 'signup'
+        ? t(stepTwo ? 'createAccount' : 'authContinue')
+        : t('signIn');
+      submit.dataset.signupStep = String(signupStep);
+      subtitle.textContent = t(mode === 'signup'
+        ? stepTwo ? 'authSignUpStepTwoSubtitle' : 'authSignUpStepOneSubtitle'
+        : 'authSignInSubtitle');
+    };
     for (const input of fieldErrors.keys()) {
       input.addEventListener('blur', () => validate(input));
       input.addEventListener('input', () => {
         if (input.getAttribute('aria-invalid') === 'true') validate(input);
+        if (input === phone) {
+          phoneError.textContent = '';
+          phone.removeAttribute('aria-invalid');
+        }
         if (input === username) {
           usernameSuggestions.replaceChildren();
           usernameSuggestions.hidden = true;
@@ -310,30 +346,17 @@ export class AuthSheet {
       signUpMode.setAttribute('aria-pressed', String(creating));
       signInMode.classList.toggle('is-active', !creating);
       signUpMode.classList.toggle('is-active', creating);
-      subtitle.textContent = t(creating ? 'authSignUpSubtitle' : 'authSignInSubtitle');
-      submit.textContent = creating ? t('createAccount') : t('signIn');
       form.dataset.mode = mode;
-      displayNameWrap.hidden = !creating;
-      if (creating && !displayName.dataset.edited && email.value) {
-        displayName.value = displayNameFromEmail(normalizeAuthEmail(email.value));
-      }
-      usernameWrap.hidden = !creating;
-      whatsappWrap.hidden = !creating;
+      setSignupStep(1);
       usernameSuggestions.replaceChildren();
       usernameSuggestions.hidden = true;
-      username.required = false;
-      whatsapp.required = false;
-      confirmationWrap.hidden = !creating;
-      confirmation.required = creating;
-      forgotPassword.hidden = creating;
-      forgotPassword.disabled = creating;
-      magicLink.disabled = creating;
+      username.value = '';
+      phone.value = '';
       password.autocomplete = creating ? 'new-password' : 'current-password';
       password.minLength = creating ? 8 : 0;
       password.placeholder = t(creating ? 'newPasswordPlaceholder' : 'passwordPlaceholder');
       message.textContent = '';
       confirmationNotice.hidden = true;
-      confirmation.removeAttribute('aria-invalid');
       for (const input of fieldErrors.keys()) {
         input.removeAttribute('aria-invalid');
         fieldErrors.get(input).textContent = '';
@@ -342,38 +365,25 @@ export class AuthSheet {
     this.setMode = setMode;
     signInMode.addEventListener('click', () => setMode('signin'));
     signUpMode.addEventListener('click', () => setMode('signup'));
-    confirmation.addEventListener('input', () => {
-      confirmation.removeAttribute('aria-invalid');
-      message.textContent = '';
-    });
+    signupBack.addEventListener('click', () => setSignupStep(1));
     email.addEventListener('input', () => {
       if (!confirmationNotice.hidden) confirmationNotice.hidden = true;
-      if (mode === 'signup' && !displayName.dataset.edited) {
-        displayName.value = displayNameFromEmail(normalizeAuthEmail(email.value));
-      }
-    });
-    displayName.addEventListener('input', () => {
-      displayName.dataset.edited = 'true';
+      if (mode === 'signup' && signupStep === 2) setSignupStep(1);
     });
     const form = h('form', {
       class: 'stack auth-form',
       'data-mode': mode,
+      novalidate: true,
       onsubmit: async event => {
         event.preventDefault();
-        const fields = mode === 'signup'
-          ? [email, whatsapp, password, confirmation]
-          : [email, password];
+        const firstStep = mode === 'signup' && signupStep === 1;
+        const fields = firstStep ? [email, password]
+          : mode === 'signup' ? [username, phone, email, password] : [email, password];
         const invalid = fields.filter(input => !validate(input));
         if (invalid.length) {
           const invalidField = invalid[0];
           const error = fieldErrors.get(invalidField)?.textContent || fieldError(invalidField);
           showAuthNotice(error, () => invalidField.focus());
-          return;
-        }
-        if (mode === 'signup' && password.value !== confirmation.value) {
-          confirmation.setAttribute('aria-invalid', 'true');
-          confirmationError.textContent = t('passwordMismatch');
-          showAuthNotice(confirmationError.textContent, () => confirmation.focus());
           return;
         }
         submit.disabled = true;
@@ -385,16 +395,43 @@ export class AuthSheet {
         confirmationNotice.hidden = true;
         submit.dataset.loading = 'true';
         message.textContent = t('loading');
+        if (firstStep) {
+          try {
+            const sb = await supabase();
+            const normalizedEmail = normalizeAuthEmail(email.value);
+            username.value = await uniqueUsername(sb, normalizedEmail.split('@')[0], { email: normalizedEmail });
+            setSignupStep(2);
+            message.textContent = '';
+            username.focus();
+          } catch (error) {
+            console.warn('[auth] signup username suggestion failed', {
+              code: error?.code || error?.error_code || '',
+              status: error?.status || 0,
+            });
+            showAuthNotice(authError(error), () => form.requestSubmit());
+          } finally {
+            submit.disabled = false;
+            signInMode.disabled = false;
+            signUpMode.disabled = false;
+            google.disabled = false;
+            forgotPassword.disabled = mode === 'signup';
+            magicLink.disabled = mode === 'signup';
+            delete submit.dataset.loading;
+          }
+          return;
+        }
         try {
           const sb = await supabase();
           let result;
           let identity = null;
           const normalizedEmail = normalizeAuthEmail(email.value);
           if (mode === 'signup') {
+            const phoneDigits = normalizePhoneDigits(phone.value);
+            const normalizedPhone = `+${phoneDigits}`;
             identity = await registrationIdentity(sb, {
               email: normalizedEmail,
               requestedUsername: username.value,
-              requestedDisplayName: displayName.value,
+              requestedDisplayName: displayNameFromEmail(normalizeAuthEmail(email.value)),
               suggestConflicts: true,
             });
             if (identity.suggestions?.length) {
@@ -413,7 +450,9 @@ export class AuthSheet {
                   display_name: identity.displayName,
                   name: identity.displayName,
                   username_auto_generated: identity.usernameAutoGenerated,
-                  whatsapp_phone: whatsapp.value.trim(),
+                  mw_phone: normalizedPhone,
+                  whatsapp_phone: normalizedPhone,
+                  phone_digits: phoneDigits,
                 },
               },
             });
@@ -433,8 +472,7 @@ export class AuthSheet {
             await ensureUserProfile(sb, data.user, identity);
           }
           password.value = '';
-          confirmation.value = '';
-          whatsapp.value = '';
+          phone.value = '';
           if (mode === 'signup' && !data.session) {
             submittedEmail = normalizedEmail;
             message.textContent = '';
@@ -454,6 +492,16 @@ export class AuthSheet {
           const detail = String([error?.message, error?.details, error?.hint]
             .filter(value => typeof value === 'string' && value.trim()).join(' ') || authError(error))
             .replace(/\b(?:null|undefined)\b/gi, '').replace(/\s+/g, ' ').trim();
+          const phoneConflict = mode === 'signup' && (
+            error?.constraint === 'mw_account_private_phone_idx'
+            || /mw_phone_already_registered|mw_account_private_phone_idx|phone.{0,30}already registered/i.test(detail)
+          );
+          if (phoneConflict || (mode === 'signup' && /database error saving new user/i.test(detail))) {
+            phoneError.textContent = t(phoneConflict ? 'authPhoneAlreadyRegistered' : 'authPhoneCouldNotBeVerified');
+            phone.setAttribute('aria-invalid', 'true');
+            showAuthNotice(phoneError.textContent, () => phone.focus());
+            return;
+          }
           toast(detail || authError(error));
           showAuthNotice(authError(error), () => {
             if (isDuplicateEmailError(error)) {
@@ -472,20 +520,20 @@ export class AuthSheet {
         }
       },
     },
+    signupProgress,
     modeSwitcher,
+    signupBack,
     subtitle,
-    displayNameWrap,
     usernameWrap,
+    phoneWrap,
     emailWrap,
-    whatsappWrap,
     passwordWrap,
     forgotPassword,
     magicLink,
-    confirmationWrap,
     submit,
     message,
     confirmationNotice,
-    h('div', { class: 'auth-divider', 'aria-hidden': 'true' }, h('span'), h('b', {}, t('or')), h('span')),
+    authDivider,
     google,
     policyLink);
     this.sheet.panel.append(close);
