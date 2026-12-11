@@ -71,14 +71,16 @@ class Playback {
       this.visible.delete(video);
       return;
     }
-    // Active: full buffering. Next: warm up (metadata only on Data Saver). Previous: metadata.
-    video.preload = distance === 0 ? 'auto' : distance === 1 && !saveData ? 'auto' : 'metadata';
+    // On constrained links only the active clip can buffer; neighbors wait until selected.
+    const preload = distance === 0 ? 'auto' : saveData ? 'none' : distance === 1 ? 'auto' : 'metadata';
+    const preloadChanged = video.preload !== preload;
+    video.preload = preload;
     if (video.getAttribute('src') !== url) {
       video.pause();
       this.userPaused.delete(video);
       video.src = url;
       video.load();
-    }
+    } else if (preloadChanged && distance !== 0 && video.paused) video.load();
     if (this.visible.has(video) && video.paused) this.#play(video);
   }
 

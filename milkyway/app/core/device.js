@@ -79,5 +79,8 @@ for (const query of [coarsePointer, finePointer]) {
   else query.addListener?.(updateDeviceProfile);
 }
 
-connection?.addEventListener?.('change', () => document.documentElement.toggleAttribute('data-save-data', device.saveData));
+connection?.addEventListener?.('change', () => {
+  document.documentElement.toggleAttribute('data-save-data', device.saveData);
+  window.dispatchEvent(new Event('mw:networkchange'));
+});
 document.documentElement.toggleAttribute('data-low-end', device.lowEnd);

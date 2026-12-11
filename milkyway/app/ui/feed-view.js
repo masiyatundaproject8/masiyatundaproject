@@ -8,15 +8,12 @@ import { auth, isOnline, supabase } from '../core/net.js';
 import { bus, idle } from '../core/events.js';
 import { device } from '../core/device.js';
 import { setImage, poster, mediaKind, TRANSPARENT_VIDEO_POSTER } from '../core/media.js';
-import { downloadPostMedia } from '../core/post-download.js';
 import { t } from '../core/i18n.js';
 import { feed, actions, deletedPosts, watchPosts } from '../data/feed.js';
 import { profiles } from '../data/profiles.js';
 import { VerticalPager } from './pager.js';
 import { playback } from './playback.js';
 import { h, icon, count, toast, paintAvatar, brandMark, avatar, mediaPlaceholder } from './dom.js';
-import { loadAds, loadSuggestions, weave, adImpression, adClick, dismissAd } from '../data/promoted.js';
-import { openShare } from './share-sheet.js';
 
 const DOUBLE_TAP_MS = 260;
 const downloadIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v10.2l3.6-3.6 1.4 1.4-6 6-6-6 1.4-1.4 3.6 3.6V3zM4 19h16v2H4z"/></svg>';
@@ -76,6 +73,7 @@ export class FeedView {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && navigator.onLine) this.#refreshOnlineFeed();
     });
+    addEventListener('mw:networkchange', () => this.#sources(this.pager.mounted));
     document.addEventListener('mw:sheetchange', () => {
       this.statusSuppressed = [...document.querySelectorAll('.sheet-layer')].some(layer => !layer.hidden);
       this.status.hidden = this.statusSuppressed || !this.statusKind;
@@ -93,7 +91,7 @@ export class FeedView {
         if (index > 0) this.interacted = true;
         const item = this.pager.items[index];
         this.#trackView(item);
-        if (item?.kind === 'ad') adImpression(item.ad);
+        if (item?.kind === 'ad') this.promoModule?.adImpression(item.ad);
       },
       onNearEnd: () => this.source?.more().catch(error => {
         console.warn('[feed] next page could not be loaded', error);
@@ -312,6 +310,7 @@ export class FeedView {
     });
     paint();
     try {
+      const { downloadPostMedia } = await import('../core/post-download.js');
       const result = await downloadPostMedia({
         url: postMediaUrl(post),
         postId: post.id,
@@ -352,10 +351,14 @@ export class FeedView {
 
   // Sponsored ads and friend suggestions load in the background and are woven in once they arrive.
   #loadPromoted() {
-    Promise.all([loadAds(), loadSuggestions()]).then(([ads, people]) => {
-      this.promo = { ads, people };
-      if (this.lastValue?.source === this.source) this.#apply(this.lastValue.value, this.lastValue.source);
-    });
+    setTimeout(() => idle(() => {
+      import('../data/promoted.js').then(async promo => {
+        this.promoModule = promo;
+        const [ads, people] = await Promise.all([promo.loadAds(), promo.loadSuggestions()]);
+        this.promo = { ads, people };
+        if (this.lastValue?.source === this.source) this.#apply(this.lastValue.value, this.lastValue.source);
+      }).catch(error => console.warn('[feed] promoted content unavailable', error));
+    }, 2500), 1000);
   }
 
   #apply(value, source = this.source) {
@@ -372,7 +375,7 @@ export class FeedView {
       const known = new Set(kept.map(post => post.id));
       items = [...kept, ...incoming.filter(post => !known.has(post.id))];
     }
-    if (this.scope === 'foryou') items = weave(items, this.promo);
+    if (this.scope === 'foryou' && this.promoModule) items = this.promoModule.weave(items, this.promo);
     this.pager.setItems(items);
     this.#updateOfflineNotice();
     if (items.length) this.#setStatus(null);
@@ -792,13 +795,13 @@ export class FeedView {
       if (post.kind) {
         if (act === 'ad-cta' || (act === 'media' && post.kind === 'ad' && mediaKind(post) !== 'video' && post.ad.destination)) {
           event.stopPropagation();
-          adClick(post.ad);
+          this.promoModule?.adClick(post.ad);
           if (/^https?:\/\//i.test(post.ad.destination || '')) window.open(post.ad.destination, '_blank', 'noopener');
           return;
         }
         if (act === 'ad-hide') {
           event.stopPropagation();
-          dismissAd(post.ad);
+          this.promoModule?.dismissAd(post.ad);
           this.promo = { ...this.promo, ads: this.promo.ads.filter(ad => ad.id !== post.ad.id) };
           this.pager.next?.();
           setTimeout(() => this.lastValue && this.#apply(this.lastValue.value, this.lastValue.source), 350);
@@ -875,6 +878,12 @@ export class FeedView {
 
   async #share(post) {
     const url = `${location.origin}/share/${encodeURIComponent(post.id)}`;
-    openShare({ title: displayText(post.author?.name) || 'MilkyWay', text: displayText(post.caption).slice(0, 120), url });
+    try {
+      const { openShare } = await import('./share-sheet.js');
+      openShare({ title: displayText(post.author?.name) || 'MilkyWay', text: displayText(post.caption).slice(0, 120), url });
+    } catch (error) {
+      console.error('[feed] share sheet could not be opened', error);
+      toast(t('retry'));
+    }
   }
 }

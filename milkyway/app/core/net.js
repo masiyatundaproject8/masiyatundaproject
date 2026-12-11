@@ -449,17 +449,53 @@ const NETWORK_ERROR = /failed to fetch|fetch failed|networkerror|load failed|net
 export const isNetworkError = error => error?.name === 'TimeoutError' || error?.name === 'AbortError' || error?.name === 'NetworkError' || NETWORK_ERROR.test(String(error?.message || ''));
 const isConnectivityError = error => error?.name !== 'TimeoutError' && error?.name !== 'AbortError'
   && (error?.name === 'NetworkError' || /failed to fetch|fetch failed|networkerror|load failed|network request failed/i.test(String(error?.message || '')));
+const RETRYABLE_READ_METHODS = new Set(['GET', 'HEAD']);
+const RETRYABLE_SERVER_STATUSES = new Set([502, 503, 504]);
+const READ_RETRY_DELAY_MS = 300;
+const cancelledRequestError = () => {
+  try { return new DOMException('The request was cancelled.', 'AbortError'); }
+  catch { return Object.assign(new Error('The request was cancelled.'), { name: 'AbortError' }); }
+};
+
+function waitBeforeRetry(signal) {
+  if (signal?.aborted) return Promise.reject(signal.reason || cancelledRequestError());
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, READ_RETRY_DELAY_MS);
+    const onAbort = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', onAbort);
+      reject(signal.reason || cancelledRequestError());
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
 
 async function supabaseFetch(input, init = {}) {
   const method = init.method || (typeof Request !== 'undefined' && input instanceof Request ? input.method : 'GET');
   enforceAuthenticatedMutation(input, method);
-  try {
-    const response = await fetch(input, { ...init, cache: 'no-store' });
-    setOnline(true);
-    return response;
-  } catch (error) {
-    if (isConnectivityError(error)) setOnline(false);
-    throw error;
+  const retryableRead = RETRYABLE_READ_METHODS.has(String(method).toUpperCase())
+    && requestAddress(input).pathname.startsWith('/rest/v1/');
+  for (let attempt = 0; ; attempt++) {
+    const timeoutSignal = retryableRead ? AbortSignal.timeout(12_000) : null;
+    const signal = timeoutSignal
+      ? init.signal ? AbortSignal.any([init.signal, timeoutSignal]) : timeoutSignal
+      : init.signal;
+    try {
+      const response = await fetch(input, { ...init, ...(signal ? { signal } : {}), cache: 'no-store' });
+      setOnline(true);
+      return response;
+    } catch (error) {
+      if (init.signal?.aborted) throw error;
+      if (retryableRead && attempt < 1 && isNetworkError(error)) {
+        await waitBeforeRetry(init.signal);
+        continue;
+      }
+      if (isConnectivityError(error)) setOnline(false);
+      throw error;
+    }
   }
 }
 
@@ -473,7 +509,8 @@ export class HttpError extends Error {
   }
 }
 
-async function send(url, { method = 'GET', body, headers = {}, timeout = 10000, authed = true, signal, cache } = {}, retried = false) {
+async function send(url, options = {}, retried = false, networkRetries = 0) {
+  const { method = 'GET', body, headers = {}, timeout = 10000, authed = true, signal, cache } = options;
   enforceAuthenticatedMutation(url, method);
   const token = authed ? await accessToken() : null;
   const init = {
@@ -489,18 +526,27 @@ async function send(url, { method = 'GET', body, headers = {}, timeout = 10000, 
   catch (error) {
     if (signal?.aborted) throw error; // cancelled by the caller on purpose
     if (!isNetworkError(error)) throw error;
+    if (RETRYABLE_READ_METHODS.has(String(method).toUpperCase()) && networkRetries < 1) {
+      await waitBeforeRetry(signal);
+      return send(url, options, retried, networkRetries + 1);
+    }
     if (isConnectivityError(error)) setOnline(false);
     throw error;
   }
   setOnline(true);
   if (response.status === 401 && token && !retried) {
     await accessToken({ force: true });
-    return send(url, { method, body, headers, timeout, authed, signal, cache }, true);
+    return send(url, options, true, networkRetries);
   }
   const type = response.headers.get('content-type') || '';
   const data = /json/.test(type) ? await response.json().catch(() => null) : null;
   if (!response.ok) {
     const message = [data?.message || data?.error, data?.details, data?.hint].filter(Boolean).join(' — ');
+    if (RETRYABLE_READ_METHODS.has(String(method).toUpperCase())
+      && RETRYABLE_SERVER_STATUSES.has(response.status) && networkRetries < 1) {
+      await waitBeforeRetry(signal);
+      return send(url, options, retried, networkRetries + 1);
+    }
     throw new HttpError(response.status, message || `HTTP ${response.status}`, data || {});
   }
   // A static host answering an API route with its HTML page is "unavailable", not success.

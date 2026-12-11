@@ -138,7 +138,9 @@ test('sign-in keeps stored sessions, bypasses cached Supabase responses, and dis
   const cache = readFileSync(new URL('../sw-cache.js', import.meta.url), 'utf8');
   const worker = readFileSync(new URL('../milkyway/sw.js', import.meta.url), 'utf8');
   assert.match(net, /global:\s*\{\s*fetch:\s*supabaseFetch\s*\}/);
-  assert.match(net, /fetch\(input, \{ \.\.\.init, cache: 'no-store' \}\)/);
+  assert.match(net, /fetch\(input, \{ \.\.\.init, \.\.\.\(signal \? \{ signal \} : \{\}\), cache: 'no-store' \}\)/);
+  assert.match(net, /requestAddress\(input\)\.pathname\.startsWith\('\/rest\/v1\/'\)/);
+  assert.match(net, /AbortSignal\.timeout\(12_000\)/);
   assert.match(net, /let online = navigator\.onLine !== false/);
   assert.doesNotMatch(net, /if \(!next && navigator\.onLine !== false\) return/);
   assert.match(net, /isOnline = \(\) => online && navigator\.onLine !== false/);
@@ -162,6 +164,14 @@ test('sign-in keeps stored sessions, bypasses cached Supabase responses, and dis
   assert.match(worker, /milkyway-v268-feed-offline-cache/);
   assert.match(cache, /async function page\(event\)/);
   assert.match(cache, /Serve the saved shell without waiting for the network/);
+});
+
+test('transient API failures retry one safe read but never replay writes', () => {
+  const net = readFileSync(new URL('../milkyway/app/core/net.js', import.meta.url), 'utf8');
+  assert.match(net, /const RETRYABLE_READ_METHODS = new Set\(\['GET', 'HEAD'\]\)/);
+  assert.match(net, /const READ_RETRY_DELAY_MS = 300/);
+  assert.match(net, /RETRYABLE_READ_METHODS\.has\(String\(method\)\.toUpperCase\(\)\) && networkRetries < 1\)[\s\S]*await waitBeforeRetry\(signal\)[\s\S]*return send\(url, options, retried, networkRetries \+ 1\)/);
+  assert.match(net, /if \(signal\?\.aborted\) throw error/);
 });
 
 test('device tiers and responsive shells cover phone, tablet, and desktop layouts', () => {
@@ -1500,7 +1510,7 @@ test('Orbit feed subscribes to global post changes and Supabase publishes mw_pos
   assert.match(view, /source\?\.source\.error[\s\S]*feedLoadFailed/);
   assert.match(view, /if \(this\.pager\.items\.length \|\| hasFeedPosts\(source\?\.source\?\.value\)\)\s*\{\s*this\.#setStatus\(null\)/);
   assert.match(view, /this\.#setStatus\(this\.pager\.items\.length \|\| hasFeedPosts\(source\.source\.value\) \? null : 'loading'\)/);
-  assert.match(view, /if \(this\.scope === 'foryou'\) items = weave\(items, this\.promo\)/);
+  assert.match(view, /if \(this\.scope === 'foryou' && this\.promoModule\) items = this\.promoModule\.weave\(items, this\.promo\)/);
   assert.match(feed, /loadPublicPosts\(sb, \{ publishedOnly: true \}\)/);
   assert.match(main, /setScope\(target\.dataset\.scope\)/);
   assert.match(main, /'following', 'friends', 'community'/);
@@ -1536,7 +1546,8 @@ test('Orbit feed subscribes to global post changes and Supabase publishes mw_pos
   assert.match(main, /bus\.on\('offline',[\s\S]*scheduleConnectivityRefresh\(\)/);
   assert.match(feed, /const publicPosts = await loadPublicPosts\(sb, \{ publishedOnly: true \}\)/);
   assert.doesNotMatch(feed, /postsPoll|using refresh fallback|catch\(\(\) => false\)/);
-  assert.match(cache, /fetch\(request, \{ cache: 'no-cache' \}\)[\s\S]*try \{\s*return await refresh\(\);\s*\} catch \{\s*return saved \|\|/);
+  assert.match(cache, /if \(saved && slowNetwork\(\)\) \{[\s\S]*return saved;/);
+  assert.match(cache, /async function optimizedImage\(event\)[\s\S]*if \(saved\) \{\s*keep\(event, refresh\(\)\.catch\(\(\) => \{\}\)\);\s*return saved;/);
   assert.doesNotMatch(worker, /savedVideo|VIDEO_CACHES|mw-reconnect|caches\.open\('mw-media-v1'\)/);
   assert.match(worker, /directMedia:\s*true/);
   assert.match(worker, /milkyway-v268-feed-offline-cache/);
@@ -3018,6 +3029,8 @@ test('media uploads stay optimized while Orbit media bypasses stale offline cach
   const feed = readFileSync(new URL('../milkyway/app/ui/feed-view.js', import.meta.url), 'utf8');
   const viewer = readFileSync(new URL('../milkyway/app/ui/post-viewer.js', import.meta.url), 'utf8');
   const media = readFileSync(new URL('../milkyway/app/core/media.js', import.meta.url), 'utf8');
+  const playback = readFileSync(new URL('../milkyway/app/ui/playback.js', import.meta.url), 'utf8');
+  const device = readFileSync(new URL('../milkyway/app/core/device.js', import.meta.url), 'utf8');
   const cache = readFileSync(new URL('../sw-cache.js', import.meta.url), 'utf8');
   const serviceWorker = readFileSync(new URL('../milkyway/sw.js', import.meta.url), 'utf8');
   const updater = readFileSync(new URL('../milkyway/app/core/update-check.js', import.meta.url), 'utf8');
@@ -3029,8 +3042,13 @@ test('media uploads stay optimized while Orbit media bypasses stale offline cach
   assert.match(compose, /optimizeVideo\(selectedVideo/);
   assert.match(compose, /mapConcurrent\(this\.files,\s*2/);
   assert.match(feed, /r\.img\.loading = index === this\.pager\.index \? 'eager' : 'lazy'/);
+  assert.match(feed, /import\('\.\.\/data\/promoted\.js'\)/);
+  assert.match(feed, /import\('\.\.\/core\/post-download\.js'\)/);
   assert.match(viewer, /photoPreviewItems\(post\)\[index\]/);
   assert.match(viewer, /device\.saveData \? 0 : device\.slowNetwork \? 1 : 2/);
+  assert.match(playback, /distance === 0 \? 'auto' : saveData \? 'none'/);
+  assert.match(feed, /addEventListener\('mw:networkchange'/);
+  assert.match(device, /dispatchEvent\(new Event\('mw:networkchange'\)\)/);
   assert.match(serviceWorker, /directMedia:\s*true/);
   assert.match(serviceWorker, /milkyway-images.*mw-media-v1.*mw-feed-videos.*mw-offline-videos/);
   assert.match(cache, /options\.directMedia && !shellImage[\s\S]*request\.destination === 'image' && !publicSupabaseImage/);

@@ -109,6 +109,10 @@
         keep(event, save(name, key, response.clone()));
         return response;
       });
+      if (saved && slowNetwork()) {
+        keep(event, refresh.catch(() => {}));
+        return saved;
+      }
       if (requireFresh && saved && self.navigator.onLine === false) {
         keep(event, refresh.catch(() => {}));
         return saved;
@@ -154,6 +158,10 @@
         }
         return response;
       });
+      if (saved) {
+        keep(event, refresh().catch(() => {}));
+        return saved;
+      }
       try {
         return await refresh();
       } catch {
