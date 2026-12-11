@@ -373,6 +373,12 @@ export class AuthSheet {
       }
     };
     this.setMode = setMode;
+    this.prefillEmail = value => {
+      if (!value) return;
+      email.value = normalizeAuthEmail(value);
+      email.removeAttribute('aria-invalid');
+      emailError.textContent = '';
+    };
     signInMode.addEventListener('click', () => setMode('signin'));
     signUpMode.addEventListener('click', () => setMode('signup'));
     signupBack.addEventListener('click', () => setSignupStep(1));
@@ -597,8 +603,9 @@ export class AuthSheet {
     }
     this.sheet.body.append(form, languageButton);
   }
-  open(mode = 'signin') {
+  open(mode = 'signin', { email = '' } = {}) {
     this.setMode(mode === 'signup' ? 'signup' : 'signin');
+    this.prefillEmail(email);
     this.sheet.open();
   }
 }

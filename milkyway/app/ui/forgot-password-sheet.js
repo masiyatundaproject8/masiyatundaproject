@@ -117,7 +117,7 @@ export class ForgotPasswordSheet {
       this.status.textContent = '';
     } catch (error) {
       console.error('[auth] password reset email could not be sent', error);
-      this.status.textContent = t('passwordResetSendFailed');
+      this.status.textContent = String(error?.message || t('passwordResetSendFailed'));
     } finally {
       this.confirmButton.disabled = false;
       this.resendButton.disabled = false;

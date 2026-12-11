@@ -277,7 +277,7 @@ function enforceAuthenticatedMutation(input, method) {
   if (!isProtectedMutation(address, method) || auth.signedIn()) return;
   if (emailOtpRequired(auth.user)) dispatchEvent(new CustomEvent('mw:email-otp-required'));
   else dispatchEvent(new CustomEvent(AUTHENTICATION_REQUIRED_EVENT, {
-    detail: { reason: 'signup', path: address.pathname },
+    detail: { reason: 'signin', path: address.pathname },
   }));
   const error = new Error('Sign in or create an account to continue.');
   error.name = 'AuthenticationRequiredError';

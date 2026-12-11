@@ -38,6 +38,15 @@ addEventListener('mw:password-recovery', () => {
       toast(t('authGenericError'));
     });
 });
+addEventListener('mw:password-recovery-complete', event => {
+  authSheet().then(sheet => {
+    sheet.open('signin', { email: event.detail?.email || '' });
+    toast(t('passwordRecoverySuccess'));
+  }).catch(error => {
+    console.error('[auth] sign-in screen could not be opened after password recovery', error);
+    toast(error?.message || t('authGenericError'));
+  });
+});
 const hasOpenSheet = () => [...document.querySelectorAll('.sheet-layer')].some(layer => !layer.hidden);
 const syncPlayback = () => playback.suspend(shell.dataset.view !== 'home'
   || hasOpenSheet() || Boolean(document.querySelector('.pv-layer:not([hidden])')));
@@ -263,8 +272,7 @@ function requireLogin(force = false) {
     return false;
   }
   if (!force && auth.signedIn()) return true;
-  const reason = auth.hasSession() ? 'signin' : 'signup';
-  dispatchEvent(new CustomEvent(AUTHENTICATION_REQUIRED_EVENT, { detail: { reason } }));
+  dispatchEvent(new CustomEvent(AUTHENTICATION_REQUIRED_EVENT, { detail: { reason: 'signin' } }));
   return false;
 }
 function openComments(post) {
@@ -273,7 +281,7 @@ function openComments(post) {
 }
 window.addEventListener(AUTHENTICATION_REQUIRED_EVENT, event => {
   const reason = event.detail?.reason;
-  const mode = reason === 'signin' ? 'signin' : 'signup';
+  const mode = reason === 'signup' ? 'signup' : 'signin';
   authSheet().then(sheet => sheet.open(mode)).catch(error => {
     console.error('[auth] sign-up prompt could not be opened', error);
     toast(error?.message || t('signInToContinue'));

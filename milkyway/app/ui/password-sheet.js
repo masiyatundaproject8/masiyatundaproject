@@ -129,31 +129,33 @@ export class PasswordSheet {
 
     this.saveButton.disabled = true;
     this.message.textContent = t('loading');
+    let passwordUpdated = false;
     try {
       const sb = await supabase();
       const { error } = await sb.auth.updateUser({ password: this.password.value });
       if (error) throw error;
+      passwordUpdated = true;
       if (this.recovery) {
+        const email = auth.user?.email || '';
         clearPasswordRecoveryPending();
         cleanRecoveryUrl();
+        const { error: signOutError } = await sb.auth.signOut({ scope: 'local' });
+        if (signOutError) throw signOutError;
+        this.password.value = '';
+        this.confirmation.value = '';
+        this.sheet.close();
+        dispatchEvent(new CustomEvent('mw:password-recovery-complete', { detail: { email } }));
+        return;
       }
       this.password.value = '';
       this.confirmation.value = '';
       hidePassword(this.password);
       hidePassword(this.confirmation);
-      this.message.textContent = t(this.recovery ? 'passwordRecoverySuccess' : 'passwordChanged');
+      this.message.textContent = t('passwordChanged');
       this.message.classList.add('is-success');
-      if (this.recovery) {
-        this.hint.hidden = true;
-        this.passwordWrap.hidden = true;
-        this.confirmationWrap.hidden = true;
-        this.actions.hidden = true;
-        this.saveButton.disabled = true;
-        setTimeout(() => this.sheet.close(), 1200);
-      }
     } catch (error) {
-      console.error('[auth] password update failed', error);
-      this.message.textContent = t('passwordUpdateFailed');
+      console.error(passwordUpdated ? '[auth] password updated but sign-out failed' : '[auth] password update failed', error);
+      this.message.textContent = t(passwordUpdated ? 'passwordRecoverySignOutFailed' : 'passwordUpdateFailed');
     } finally {
       this.saveButton.disabled = false;
     }
