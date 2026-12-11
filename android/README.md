@@ -4,6 +4,8 @@ The Android project is generated from `@capacitor/android` into `android/capacit
 
 The app starts at `https://www.masiyatunda.com/milkyway/`, the canonical app URL that returns without a redirect. The native plugin provides the in-app Back/Exit action, Google sign-in in an AndroidX Custom Tab, app version information, and Firebase client initialization.
 
+Password-reset links use Android verified HTTPS App Links. The host serves `/.well-known/assetlinks.json`; its fingerprint must include the release signing certificate used by Google Play (and any locally installed debug certificate used for testing). The checked-in association currently includes the debug APK fingerprint only, so add the Play App Signing SHA-256 fingerprint before publishing a release that should open directly in the app.
+
 ## Google sign-in
 
 The APK opens the Supabase Google authorization URL in a browser-provided Custom Tab over the app. It does not send the URL to a generic external-browser `ACTION_VIEW` intent. The `com.masiyatunda.milkyway://auth/callback` deep link returns the authorization response to `MainActivity`, which passes it into the existing WebView session exchange and storage flow. A Custom Tabs-capable browser is required; if none is available, sign-in reports an in-app error instead of falling back to an external browser.

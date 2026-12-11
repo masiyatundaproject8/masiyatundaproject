@@ -39,6 +39,7 @@ const filter = source => {
 for (const file of ['index.html', 'sw.js', 'sw-cache.js', 'manifest.webmanifest', 'placeholder.svg', 'careers.html', 'media.html', 'sanaa.html', 'admin.html', 'privacy.html', 'account-deletion.html', 'milkyway-apk.html', 'robots.txt', 'sitemap.xml']) {
   if (existsSync(join(root, file))) cpSync(join(root, file), join(out, file));
 }
+if (existsSync(join(root, '.well-known'))) cpSync(join(root, '.well-known'), join(out, '.well-known'), { recursive: true });
 for (const folder of ['img', 'slides', 'milkyway']) {
   if (existsSync(join(root, folder))) cpSync(join(root, folder), join(out, folder), { recursive: true, filter });
 }

@@ -243,18 +243,35 @@ test('Android password reset uses verified HTTPS App Links and opens the recover
   const prepare = readFileSync(new URL('../tools/prepare-capacitor-android.mjs', import.meta.url), 'utf8');
   const net = readFileSync(new URL('../milkyway/app/core/net.js', import.meta.url), 'utf8');
   const main = readFileSync(new URL('../milkyway/app/main.js', import.meta.url), 'utf8');
+  const passwordSheet = readFileSync(new URL('../milkyway/app/ui/password-sheet.js', import.meta.url), 'utf8');
   const resetSheet = readFileSync(new URL('../milkyway/app/ui/forgot-password-sheet.js', import.meta.url), 'utf8');
+  const assetLinks = JSON.parse(readFileSync(new URL('../.well-known/assetlinks.json', import.meta.url), 'utf8'));
+  const build = readFileSync(new URL('../tools/build-cloudflare.mjs', import.meta.url), 'utf8');
   const packageJson = readFileSync(new URL('../package.json', import.meta.url), 'utf8');
   assert.match(manifest, /<intent-filter android:autoVerify="true">[\s\S]*android:scheme="https"[\s\S]*android:host="www\.masiyatunda\.com"[\s\S]*android:pathPrefix="\/milkyway\/"/);
   assert.match(prepare, /android:autoVerify="true"[\s\S]*android:host="www\.masiyatunda\.com"[\s\S]*android:pathPrefix="\/milkyway\//);
   assert.match(packageJson, /"@capacitor\/app": "\^8\./);
   assert.match(main, /registerPlugin\?\.\('App'\)[\s\S]*addListener\('appUrlOpen'/);
+  assert.match(main, /if \(event\?\.url\) globalThis\.__handleNativeAuthCallback\?\.\(event\.url\)/);
   assert.match(main, /getLaunchUrl\(\)/);
   assert.match(net, /function isPasswordRecoveryAppLink/);
+  assert.match(net, /hash\.get\('type'\) === 'recovery'/);
+  assert.match(net, /address\.searchParams\.has\('code'\) && hasPendingPasswordRecovery\(\)/);
   assert.match(net, /address\.hostname === 'www\.masiyatunda\.com'/);
   assert.match(net, /exchangeCodeForSession/);
   assert.match(resetSheet, /redirectTo: passwordRecoveryRedirectTo\(\)/);
   assert.match(net, /new URL\('\/milkyway\/\?flow=recovery', 'https:\/\/www\.masiyatunda\.com'\)/);
+  assert.match(passwordSheet, /this\.password\.addEventListener\('input'/);
+  assert.match(passwordSheet, /this\.confirmation\.addEventListener\('input'/);
+  assert.match(passwordSheet, /this\.password\.value\.length < \(this\.recovery \? 6 : 8\)/);
+  assert.match(passwordSheet, /this\.password\.value !== this\.confirmation\.value/);
+  assert.match(passwordSheet, /this\.sheet\.close\(\);[\s\S]*mw:password-recovery-complete/);
+  assert.match(build, /cpSync\(join\(root, '\.well-known'\), join\(out, '\.well-known'\)/);
+  assert.deepEqual(assetLinks[0].target, {
+    namespace: 'android_app',
+    package_name: 'com.masiyatunda.milkyway',
+    sha256_cert_fingerprints: ['48:E3:F7:B6:A2:63:72:E0:E4:E4:63:49:DF:03:F2:CD:61:B1:76:F7:A8:19:67:72:54:2F:85:05:A9:ED:8F:A7'],
+  });
 });
 
 test('Android media downloads save to public Downloads and expose completion progress', () => {

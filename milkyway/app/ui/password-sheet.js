@@ -76,6 +76,8 @@ export class PasswordSheet {
     this.actions);
     this.sheet.body.append(this.form);
     this.recovery = false;
+    this.password.addEventListener('input', () => this.#validatePasswords());
+    this.confirmation.addEventListener('input', () => this.#validatePasswords());
   }
 
   open({ recovery = false } = {}) {
@@ -105,21 +107,29 @@ export class PasswordSheet {
     this.sheet.open();
   }
 
-  async #save(event) {
-    event.preventDefault();
+  #validatePasswords() {
     this.password.removeAttribute('aria-invalid');
     this.confirmation.removeAttribute('aria-invalid');
     this.message.classList.remove('is-success');
+
     if (this.password.value.length < (this.recovery ? 6 : 8)) {
       this.password.setAttribute('aria-invalid', 'true');
       this.message.textContent = t(this.recovery ? 'passwordRecoveryRule' : 'passwordRule');
-      this.password.focus();
-      return;
+      return false;
     }
     if (this.password.value !== this.confirmation.value) {
       this.confirmation.setAttribute('aria-invalid', 'true');
       this.message.textContent = t('passwordMismatch');
-      this.confirmation.focus();
+      return false;
+    }
+    this.message.textContent = '';
+    return true;
+  }
+
+  async #save(event) {
+    event.preventDefault();
+    if (!this.#validatePasswords()) {
+      (this.password.getAttribute('aria-invalid') ? this.password : this.confirmation).focus();
       return;
     }
     if (!auth.signedIn()) {
@@ -139,11 +149,15 @@ export class PasswordSheet {
         const email = auth.user?.email || '';
         clearPasswordRecoveryPending();
         cleanRecoveryUrl();
-        const { error: signOutError } = await sb.auth.signOut({ scope: 'local' });
-        if (signOutError) throw signOutError;
         this.password.value = '';
         this.confirmation.value = '';
         this.sheet.close();
+        try {
+          const { error: signOutError } = await sb.auth.signOut({ scope: 'local' });
+          if (signOutError) throw signOutError;
+        } catch (error) {
+          console.error('[auth] password updated but sign-out failed', error);
+        }
         dispatchEvent(new CustomEvent('mw:password-recovery-complete', { detail: { email } }));
         return;
       }
