@@ -1,5 +1,5 @@
 import { t } from '../core/i18n.js';
-import { markPasswordRecoveryPending, supabase } from '../core/net.js';
+import { markPasswordRecoveryPending, passwordRecoveryRedirectTo, supabase } from '../core/net.js';
 import { normalizeAuthEmail } from '../core/auth-errors.js';
 import { Sheet } from './sheet.js';
 import { h } from './dom.js';
@@ -99,7 +99,7 @@ export class ForgotPasswordSheet {
     try {
       const sb = await supabase();
       const { error } = await sb.auth.resetPasswordForEmail(email, {
-        redirectTo: window.location.origin + window.location.pathname,
+        redirectTo: passwordRecoveryRedirectTo(),
       });
       if (error) throw error;
 

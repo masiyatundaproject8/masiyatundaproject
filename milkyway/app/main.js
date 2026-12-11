@@ -47,6 +47,23 @@ addEventListener('mw:password-recovery-complete', event => {
     toast(error?.message || t('authGenericError'));
   });
 });
+async function listenForRecoveryAppLinks() {
+  const capacitor = globalThis.Capacitor;
+  if (!capacitor?.isNativePlatform?.()) return;
+  const app = capacitor.Plugins?.App || capacitor.registerPlugin?.('App');
+  if (!app?.addListener) throw new Error('The Capacitor App plugin is unavailable.');
+
+  await app.addListener('appUrlOpen', event => {
+    if (event?.url) globalThis.__handleNativeAuthCallback?.(event.url);
+  });
+  if (app.getLaunchUrl) {
+    const launch = await app.getLaunchUrl();
+    if (launch?.url) globalThis.__handleNativeAuthCallback?.(launch.url);
+  }
+}
+listenForRecoveryAppLinks().catch(error => {
+  console.error('[auth] Android App Link listener could not be started', error);
+});
 const hasOpenSheet = () => [...document.querySelectorAll('.sheet-layer')].some(layer => !layer.hidden);
 const syncPlayback = () => playback.suspend(shell.dataset.view !== 'home'
   || hasOpenSheet() || Boolean(document.querySelector('.pv-layer:not([hidden])')));

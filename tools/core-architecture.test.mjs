@@ -238,6 +238,25 @@ test('Android Google OAuth uses an in-app Custom Tab and returns through the dee
   assert.doesNotMatch(activity, /localStorage|clearCache|clearHistory/);
 });
 
+test('Android password reset uses verified HTTPS App Links and opens the recovery form', () => {
+  const manifest = readFileSync(new URL('../android/capacitor/app/src/main/AndroidManifest.xml', import.meta.url), 'utf8');
+  const prepare = readFileSync(new URL('../tools/prepare-capacitor-android.mjs', import.meta.url), 'utf8');
+  const net = readFileSync(new URL('../milkyway/app/core/net.js', import.meta.url), 'utf8');
+  const main = readFileSync(new URL('../milkyway/app/main.js', import.meta.url), 'utf8');
+  const resetSheet = readFileSync(new URL('../milkyway/app/ui/forgot-password-sheet.js', import.meta.url), 'utf8');
+  const packageJson = readFileSync(new URL('../package.json', import.meta.url), 'utf8');
+  assert.match(manifest, /<intent-filter android:autoVerify="true">[\s\S]*android:scheme="https"[\s\S]*android:host="www\.masiyatunda\.com"[\s\S]*android:pathPrefix="\/milkyway\/"/);
+  assert.match(prepare, /android:autoVerify="true"[\s\S]*android:host="www\.masiyatunda\.com"[\s\S]*android:pathPrefix="\/milkyway\//);
+  assert.match(packageJson, /"@capacitor\/app": "\^8\./);
+  assert.match(main, /registerPlugin\?\.\('App'\)[\s\S]*addListener\('appUrlOpen'/);
+  assert.match(main, /getLaunchUrl\(\)/);
+  assert.match(net, /function isPasswordRecoveryAppLink/);
+  assert.match(net, /address\.hostname === 'www\.masiyatunda\.com'/);
+  assert.match(net, /exchangeCodeForSession/);
+  assert.match(resetSheet, /redirectTo: passwordRecoveryRedirectTo\(\)/);
+  assert.match(net, /new URL\('\/milkyway\/\?flow=recovery', 'https:\/\/www\.masiyatunda\.com'\)/);
+});
+
 test('Android media downloads save to public Downloads and expose completion progress', () => {
   const manifest = readFileSync(new URL('../android/capacitor/app/src/main/AndroidManifest.xml', import.meta.url), 'utf8');
   const plugin = readFileSync(new URL('../android/capacitor/app/src/main/java/com/masiyatunda/milkyway/MilkyWayNativePlugin.java', import.meta.url), 'utf8');

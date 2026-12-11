@@ -108,6 +108,26 @@ if (!manifest.includes('android.support.customtabs.action.CustomTabsService')) {
 if (!/android\.permission\.INTERNET/.test(manifest)) {
   throw new Error('Generated Android manifest is missing Internet access permission.');
 }
+if (!manifest.includes('android:autoVerify="true"')
+  || !manifest.includes('android:host="www.masiyatunda.com"')
+  || !manifest.includes('android:pathPrefix="/milkyway/"')) {
+  const appLinkFilter = `            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="www.masiyatunda.com"
+                    android:pathPrefix="/milkyway/" />
+            </intent-filter>
+
+`;
+  if (!manifest.includes('        </activity>')) {
+    throw new Error('Generated Android manifest has no activity closing tag.');
+  }
+  manifest = manifest.replace('        </activity>', `${appLinkFilter}        </activity>`);
+  writeFileSync(manifestPath, manifest);
+}
 if (/android:usesCleartextTraffic\s*=\s*"true"/.test(manifest)) {
   throw new Error('Cleartext HTTP traffic must remain disabled.');
 }

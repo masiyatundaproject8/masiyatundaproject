@@ -120,17 +120,39 @@ function nativeOAuthBridge() {
   return capacitor.Plugins?.MilkyWayNative || capacitor.registerPlugin?.('MilkyWayNative') || null;
 }
 
+function isPasswordRecoveryAppLink(address) {
+  const hash = new URLSearchParams(address.hash.replace(/^#/, ''));
+  const isRecoveryCallback = address.searchParams.get('flow') === 'recovery'
+    || address.searchParams.get('type') === 'recovery'
+    || hash.get('type') === 'recovery'
+    || (address.searchParams.has('code') && hasPendingPasswordRecovery());
+  const hasCallbackData = address.searchParams.has('code')
+    || hash.has('access_token')
+    || address.searchParams.has('error')
+    || address.searchParams.has('error_description')
+    || hash.has('error')
+    || hash.has('error_description');
+  return address.protocol === 'https:'
+    && address.hostname === 'www.masiyatunda.com'
+    && (address.pathname === '/milkyway/' || address.pathname === '/milkyway')
+    && isRecoveryCallback
+    && hasCallbackData;
+}
+
 async function completeNativeOAuthCallback(value) {
   let address;
   try { address = new URL(String(value || '')); }
   catch { throw new Error('The Android sign-in callback URL is invalid.'); }
-  if (address.protocol !== 'com.masiyatunda.milkyway:' || address.host !== 'auth' || address.pathname !== '/callback') {
+  const isCustomSchemeCallback = address.protocol === 'com.masiyatunda.milkyway:'
+    && address.host === 'auth' && address.pathname === '/callback';
+  const isRecoveryAppLink = isPasswordRecoveryAppLink(address);
+  if (!isCustomSchemeCallback && !isRecoveryAppLink) {
     throw new Error('The Android sign-in callback URL is not recognized.');
   }
 
   const query = address.searchParams;
   const hash = new URLSearchParams(address.hash.replace(/^#/, ''));
-  const recoveringPassword = query.get('flow') === 'recovery';
+  const recoveringPassword = isRecoveryAppLink || query.get('flow') === 'recovery';
   console.info('[auth] Auth callback arrived', {
     platform: 'android',
     hasCode: query.has('code'),
@@ -169,6 +191,12 @@ async function completeNativeOAuthCallback(value) {
 function receiveNativeOAuthCallback(value) {
   const callbackUrl = typeof value === 'string' ? value : value?.url;
   if (!callbackUrl) return false;
+  let address;
+  try { address = new URL(callbackUrl); }
+  catch { return false; }
+  const isCustomSchemeCallback = address.protocol === 'com.masiyatunda.milkyway:'
+    && address.host === 'auth' && address.pathname === '/callback';
+  if (!isCustomSchemeCallback && !isPasswordRecoveryAppLink(address)) return false;
   if (receivedNativeOAuthCallbacks.has(callbackUrl)) return true;
   receivedNativeOAuthCallbacks.add(callbackUrl);
   void completeNativeOAuthCallback(callbackUrl).catch(error => {
@@ -336,10 +364,7 @@ export function supabase() {
 }
 
 export function passwordRecoveryRedirectTo() {
-  const bridge = nativeOAuthBridge();
-  return bridge
-    ? `${NATIVE_OAUTH_CALLBACK}?flow=recovery`
-    : new URL('/milkyway/?flow=recovery', location.origin).href;
+  return new URL('/milkyway/?flow=recovery', 'https://www.masiyatunda.com').href;
 }
 
 export function authCallbackRedirectTo() {
