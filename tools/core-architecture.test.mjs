@@ -243,6 +243,7 @@ test('Android password reset uses verified HTTPS App Links and opens the recover
   const prepare = readFileSync(new URL('../tools/prepare-capacitor-android.mjs', import.meta.url), 'utf8');
   const net = readFileSync(new URL('../milkyway/app/core/net.js', import.meta.url), 'utf8');
   const main = readFileSync(new URL('../milkyway/app/main.js', import.meta.url), 'utf8');
+  const authSheet = readFileSync(new URL('../milkyway/app/ui/auth-sheet.js', import.meta.url), 'utf8');
   const passwordSheet = readFileSync(new URL('../milkyway/app/ui/password-sheet.js', import.meta.url), 'utf8');
   const resetSheet = readFileSync(new URL('../milkyway/app/ui/forgot-password-sheet.js', import.meta.url), 'utf8');
   const assetLinks = JSON.parse(readFileSync(new URL('../.well-known/assetlinks.json', import.meta.url), 'utf8'));
@@ -266,6 +267,11 @@ test('Android password reset uses verified HTTPS App Links and opens the recover
   assert.match(passwordSheet, /this\.password\.value\.length < \(this\.recovery \? 6 : 8\)/);
   assert.match(passwordSheet, /this\.password\.value !== this\.confirmation\.value/);
   assert.match(passwordSheet, /this\.sheet\.close\(\);[\s\S]*mw:password-recovery-complete/);
+  assert.match(authSheet, /onclick: event => \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);[\s\S]*forgotPasswordSheet\.open\(email\.value\)/);
+  assert.match(resetSheet, /type: 'button',\s*onclick: event => \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*this\.#send\(\);/);
+  assert.match(resetSheet, /onsubmit: event => \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);/);
+  assert.match(resetSheet, /if \(this\.sending\) return/);
+  assert.match(resetSheet, /resetPasswordForEmail\(email,/);
   assert.match(build, /cpSync\(join\(root, '\.well-known'\), join\(out, '\.well-known'\)/);
   assert.deepEqual(assetLinks[0].target, {
     namespace: 'android_app',

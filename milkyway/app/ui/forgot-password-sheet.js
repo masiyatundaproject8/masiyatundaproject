@@ -29,7 +29,12 @@ export class ForgotPasswordSheet {
       this.email);
     this.confirmButton = h('button', {
       class: 'pill-btn hot wide',
-      type: 'submit',
+      type: 'button',
+      onclick: event => {
+        event.preventDefault();
+        event.stopPropagation();
+        this.#send();
+      },
     }, t('confirm'));
     this.resendButton = h('button', {
       class: 'pill-btn hot wide',
@@ -52,7 +57,7 @@ export class ForgotPasswordSheet {
       novalidate: true,
       onsubmit: event => {
         event.preventDefault();
-        this.#send();
+        event.stopPropagation();
       },
     },
     this.copy,
@@ -67,9 +72,11 @@ export class ForgotPasswordSheet {
     this.deviceHint = this.form.querySelector('.password-reset-device-hint');
     this.actions = this.form.querySelector('.password-reset-actions');
     this.sheet.body.append(this.form);
+    this.sending = false;
   }
 
   open(email = '') {
+    if (this.sending) return;
     this.email.value = String(email || '').trim();
     this.email.removeAttribute('aria-invalid');
     this.copy.textContent = t('passwordResetQuestion');
@@ -85,6 +92,7 @@ export class ForgotPasswordSheet {
   }
 
   async #send() {
+    if (this.sending) return;
     this.email.removeAttribute('aria-invalid');
     if (!this.email.checkValidity()) {
       this.email.setAttribute('aria-invalid', 'true');
@@ -92,6 +100,7 @@ export class ForgotPasswordSheet {
       return;
     }
 
+    this.sending = true;
     const email = normalizeAuthEmail(this.email.value);
     this.confirmButton.disabled = true;
     this.resendButton.disabled = true;
@@ -119,6 +128,7 @@ export class ForgotPasswordSheet {
       console.error('[auth] password reset email could not be sent', error);
       this.status.textContent = String(error?.message || t('passwordResetSendFailed'));
     } finally {
+      this.sending = false;
       this.confirmButton.disabled = false;
       this.resendButton.disabled = false;
     }

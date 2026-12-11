@@ -209,7 +209,11 @@ export class AuthSheet {
     }, h('span', { html: icon.close }));
     const forgotPassword = h('button', {
       class: 'link auth-forgot', type: 'button',
-      onclick: () => forgotPasswordSheet.open(email.value),
+      onclick: event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!forgotPasswordSheet.sheet.isOpen) forgotPasswordSheet.open(email.value);
+      },
     }, t('forgotPassword'));
     const magicLink = h('button', {
       class: 'link auth-forgot', type: 'button',
