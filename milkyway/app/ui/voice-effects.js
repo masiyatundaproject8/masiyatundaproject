@@ -1,3 +1,5 @@
+import { registerBackgroundAudioContext } from '../core/background-audio.js';
+
 export const VOICE_PRESETS = [
   { id: 'normal', key: 'voicePresetNormal', semitones: 0, filter: 0 },
   { id: 'child', key: 'voicePresetChild', semitones: 5, filter: 2200 },
@@ -27,6 +29,7 @@ export function createVoiceEffects(inputStream, presetId = 'normal') {
   const AudioContext = window.AudioContext || window.webkitAudioContext;
   if (!AudioContext) throw new Error('Audio processing is not supported in this browser.');
   const context = new AudioContext();
+  const releaseAudioContext = registerBackgroundAudioContext(context);
   let source, shifter, filter, output;
   try {
     source = context.createMediaStreamSource(inputStream);
@@ -34,6 +37,7 @@ export function createVoiceEffects(inputStream, presetId = 'normal') {
     filter = context.createBiquadFilter();
     output = context.createMediaStreamDestination();
   } catch (error) {
+    releaseAudioContext();
     context.close().catch(() => {});
     throw error;
   }
@@ -46,8 +50,9 @@ export function createVoiceEffects(inputStream, presetId = 'normal') {
   let preset = presetById.get(presetId) || presetById.get('normal');
   const rings = [];
 
-  context.resume().catch(() => {});
+  context.resume().catch(error => console.warn('[audio] Voice-effects AudioContext could not resume', error));
   if (!shifter) {
+    releaseAudioContext();
     context.close().catch(() => {});
     throw new Error('Real-time voice effects are not supported in this browser.');
   }
@@ -116,6 +121,7 @@ export function createVoiceEffects(inputStream, presetId = 'normal') {
     stream: output.stream,
     setPreset,
     close() {
+      releaseAudioContext();
       shifter.onaudioprocess = null;
       oscillator?.stop();
       source.disconnect();

@@ -79,7 +79,7 @@ ${updatedGradle.slice(buildTypesIndex)}`;
 }
 writeFileSync(buildFile, updatedGradle);
 
-for (const file of ['MainActivity.java', 'MilkyWayNativePlugin.java']) {
+for (const file of ['MainActivity.java', 'MilkyWayNativePlugin.java', 'MilkyWayAudioService.java']) {
   copyFileSync(
     path.join('android/native-src/com/masiyatunda/milkyway', file),
     path.join(javaRoot, file),
@@ -136,11 +136,27 @@ const neededPermissions = [
   'android.permission.CAMERA',
   'android.permission.RECORD_AUDIO',
   'android.permission.MODIFY_AUDIO_SETTINGS',
+  'android.permission.FOREGROUND_SERVICE',
+  'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
+  'android.permission.FOREGROUND_SERVICE_MICROPHONE',
+  'android.permission.WAKE_LOCK',
   'com.android.vending.BILLING',
 ];
 const missingPermissions = neededPermissions.filter(name => !manifest.includes(`android:name="${name}"`));
 if (missingPermissions.length) {
   manifest = manifest.replace('</manifest>', `${missingPermissions.map(name => `    <uses-permission android:name="${name}" />\n`).join('')}</manifest>`);
+  writeFileSync(manifestPath, manifest);
+}
+if (!manifest.includes('android:name=".MilkyWayAudioService"')) {
+  const serviceDeclaration = `        <service
+            android:name=".MilkyWayAudioService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback|microphone" />
+`;
+  if (!manifest.includes('    </application>')) {
+    throw new Error('Generated Android manifest has no application closing tag.');
+  }
+  manifest = manifest.replace('    </application>', `${serviceDeclaration}    </application>`);
   writeFileSync(manifestPath, manifest);
 }
 if (!manifest.includes('android:name="android.permission.WRITE_EXTERNAL_STORAGE"')) {

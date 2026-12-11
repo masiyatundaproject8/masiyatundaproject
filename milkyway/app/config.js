@@ -44,9 +44,7 @@ const defaults = {
     ],
   },
   live: {
-    // Override these millisecond durations through window.MW_CONFIG.live when needed.
-    // Viewers keep listening briefly after hiding a tab; hosts are ended sooner when hidden and later when idle.
-    viewerHiddenGraceMs: 60_000,
+    // A broadcast host's idle timeout only runs while the app remains in the foreground.
     hostHiddenGraceMs: 60_000,
     hostIdleGraceMs: 300_000,
   },

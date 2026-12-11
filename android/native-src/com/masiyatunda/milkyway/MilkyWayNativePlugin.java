@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException;
 import android.Manifest;
 import android.app.DownloadManager;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
@@ -33,6 +34,33 @@ import com.google.firebase.FirebaseOptions;
     }
 )
 public class MilkyWayNativePlugin extends Plugin {
+    @PluginMethod
+    public void syncBackgroundAudio(PluginCall call) {
+        boolean mediaActive = Boolean.TRUE.equals(call.getBoolean("mediaActive"));
+        boolean microphoneActive = Boolean.TRUE.equals(call.getBoolean("microphoneActive"));
+        if (microphoneActive && getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            call.reject("Microphone permission is required for the background audio service.");
+            return;
+        }
+
+        Intent intent = new Intent(getContext(), MilkyWayAudioService.class)
+            .setAction(MilkyWayAudioService.ACTION_SYNC)
+            .putExtra(MilkyWayAudioService.EXTRA_MEDIA_ACTIVE, mediaActive)
+            .putExtra(MilkyWayAudioService.EXTRA_MICROPHONE_ACTIVE, microphoneActive);
+        try {
+            if (!mediaActive && !microphoneActive) {
+                getContext().stopService(intent);
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                getContext().startForegroundService(intent);
+            } else {
+                getContext().startService(intent);
+            }
+            call.resolve();
+        } catch (RuntimeException error) {
+            call.reject("Android could not update the background audio service.", error);
+        }
+    }
+
     @PluginMethod
     public void exitApp(PluginCall call) {
         call.resolve();

@@ -2,7 +2,7 @@
 //  - A video plays when ≥ 60 % of it is on screen, and pauses the instant it drops below (no scroll listeners).
 //  - Leaving the screen rewinds it, so coming back starts from the top like TikTok.
 //  - Bandwidth: sources are attached only near the viewport (see `source()`); far videos have no src at all.
-//  - The tab going to the background pauses everything; coming back resumes the visible one.
+//  - Backgrounding the app does not pause media; coming back re-evaluates visible autoplay targets.
 //  - Sound: try unmuted playback first; if autoplay policy blocks it, fall back to muted until the user unmutes.
 const THRESHOLD = 0.6;
 
@@ -17,6 +17,10 @@ class Playback {
     this.observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
         const video = entry.target;
+        if (this.suspended || document.visibilityState === 'hidden') {
+          this.visible.delete(video);
+          continue;
+        }
         if (entry.intersectionRatio >= THRESHOLD) { this.visible.add(video); this.#play(video); }
         else {
           this.visible.delete(video);
@@ -30,8 +34,7 @@ class Playback {
     }, { threshold: [0, THRESHOLD] });
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') this.observed.forEach(video => video.pause());
-      else this.refreshObserved();
+      if (document.visibilityState === 'visible') this.refreshObserved();
     });
   }
 
@@ -79,12 +82,11 @@ class Playback {
     if (this.visible.has(video) && video.paused) this.#play(video);
   }
 
-  /** Pauses everything (e.g. a full-screen Live is on top of the feed). */
+  /** Prevents new feed autoplay while a different app view is active without stopping current media. */
   suspend(on) {
     const wasSuspended = this.suspended;
     this.suspended = on;
     if (on) {
-      this.observed.forEach(video => video.pause());
       this.visible.clear();
     } else if (wasSuspended) {
       this.refreshObserved();

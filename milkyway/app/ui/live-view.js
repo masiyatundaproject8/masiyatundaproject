@@ -22,7 +22,6 @@ import { TRANSPARENT_VIDEO_POSTER } from '../core/media.js';
 const JOIN_DELAY = 200;
 const MAX_COMMENTS = 40;
 const MAX_HEARTS = 24;
-const VIEWER_HIDDEN_GRACE_MS = configuredGrace(config.live?.viewerHiddenGraceMs, 60_000);
 const HOST_IDLE_GRACE_MS = configuredGrace(config.live?.hostIdleGraceMs, 300_000);
 
 function configuredGrace(value, fallback) {
@@ -614,10 +613,6 @@ export class LiveView {
     this.session = null;
     this.unbind = null;
     this.pending = null; // room to focus when the list arrives
-    this.viewerWindowBlurred = false;
-    this.viewerGraceTimer = 0;
-    this.viewerRestingSlide = null;
-    this.viewerGraceExpired = false;
     this.goPreviewStream = null;
     this.goPreviewRequest = 0;
     this.goPreviewVideo = null;
@@ -662,9 +657,6 @@ export class LiveView {
       onChange: () => { this.#leave(); clearTimeout(this.joinTimer); this.joinTimer = setTimeout(() => this.#join(), JOIN_DELAY); },
     });
     this.#bindEvents();
-    document.addEventListener('visibilitychange', () => this.#syncViewerLifecycle());
-    window.addEventListener('blur', () => { this.viewerWindowBlurred = true; this.#syncViewerLifecycle(); });
-    window.addEventListener('focus', () => { this.viewerWindowBlurred = false; this.#syncViewerLifecycle(); });
     lives.subscribe(list => {
       this.#apply(list);
       if (!this.directoryLoading) this.#renderDirectory(list);
@@ -865,7 +857,6 @@ export class LiveView {
       } else await session.join();
       session.setAudioOnly(false);
       if (slide._refs.entryChoice) slide._refs.entryChoice.hidden = true;
-      this.#syncViewerLifecycle();
     }
     catch (error) {
       if (this.session !== session) return;
@@ -886,85 +877,11 @@ export class LiveView {
 
   #leave() {
     this.activeSlide?._wait?.stop('join');
-    clearTimeout(this.viewerGraceTimer);
-    this.viewerGraceTimer = 0;
-    if (this.viewerRestingSlide) {
-      this.viewerRestingSlide.classList.remove('resting', 'resting-expired');
-      this.viewerRestingSlide._refs.resting.hidden = true;
-    }
-    this.viewerRestingSlide = null;
-    this.viewerGraceExpired = false;
     this.invite?.destroy(); this.invite = null;
     this.voicePicker?.destroy(); this.voicePicker = null;
     this.unbind?.(); this.unbind = null;
     this.session?.leave(); this.session = null;
     this.activeSlide = null;
-  }
-
-  #syncViewerLifecycle() {
-    if (this.root.hidden) return;
-    const inactive = document.visibilityState === 'hidden' || this.viewerWindowBlurred;
-    if (!this.session) {
-      if (inactive || !this.viewerGraceExpired) return;
-      const slide = this.viewerRestingSlide;
-      if (slide) {
-        slide.classList.remove('resting', 'resting-expired');
-        slide._refs.resting.hidden = true;
-        slide._refs.resting.querySelector('.live-resting-message').textContent = t('liveRadioContinues');
-      }
-      this.viewerGraceExpired = false;
-      this.viewerRestingSlide = null;
-      if (this.pager.current) {
-        clearTimeout(this.joinTimer);
-        this.joinTimer = setTimeout(() => this.#join(), JOIN_DELAY);
-      }
-      return;
-    }
-    if (this.session.host) return;
-    if (inactive) {
-      if (this.viewerGraceTimer || this.viewerGraceExpired) return;
-      const session = this.session;
-      const slide = this.activeSlide;
-      if (!slide) return;
-      this.viewerRestingSlide = slide;
-      slide.classList.add('resting');
-      slide._refs.resting.hidden = false;
-      this.viewerGraceTimer = setTimeout(() => {
-        this.viewerGraceTimer = 0;
-        if (this.session !== session || this.root.hidden) return;
-        if (document.visibilityState !== 'hidden' && !this.viewerWindowBlurred) {
-          this.#syncViewerLifecycle();
-          return;
-        }
-        this.#leave();
-        this.viewerGraceExpired = true;
-        this.viewerRestingSlide = slide;
-        slide.classList.add('resting', 'resting-expired');
-        slide._refs.resting.hidden = false;
-        slide._refs.resting.querySelector('.live-resting-message').textContent = t('liveRestingDisconnected');
-      }, VIEWER_HIDDEN_GRACE_MS);
-      return;
-    }
-    clearTimeout(this.viewerGraceTimer);
-    this.viewerGraceTimer = 0;
-    if (this.viewerGraceExpired) {
-      const slide = this.viewerRestingSlide;
-      if (slide) {
-        slide.classList.remove('resting', 'resting-expired');
-        slide._refs.resting.hidden = true;
-        slide._refs.resting.querySelector('.live-resting-message').textContent = t('liveRadioContinues');
-      }
-      this.viewerGraceExpired = false;
-      this.viewerRestingSlide = null;
-      if (!this.session && this.pager.current && !this.root.hidden) {
-        clearTimeout(this.joinTimer);
-        this.joinTimer = setTimeout(() => this.#join(), JOIN_DELAY);
-      }
-    } else if (this.viewerRestingSlide) {
-      this.viewerRestingSlide.classList.remove('resting');
-      this.viewerRestingSlide._refs.resting.hidden = true;
-      this.viewerRestingSlide = null;
-    }
   }
 
   #bindEvents() {

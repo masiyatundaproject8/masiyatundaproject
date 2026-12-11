@@ -6,6 +6,7 @@ import { t } from '../core/i18n.js';
 import { h, toast } from './dom.js';
 import { Sheet } from './sheet.js';
 import { mediaInfo } from '../core/media-files.js';
+import { setBackgroundMediaActive } from '../core/background-audio.js';
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const VIDEO_FILE = /\.(?:mp4|webm|ogv|m4v|mov|3gp|3g2)$/i;
@@ -762,6 +763,7 @@ export class WatchParty {
         : 0);
       this.applyingRemote = true;
       this.applyingUntil = Date.now() + 1800;
+      setBackgroundMediaActive(`watch:${party.id}`, party.playing);
       if (this.playerKind === 'video' || this.playerKind === 'audio') {
         if (Number.isFinite(this.player.duration)
           && Math.abs(this.player.currentTime - position) > 1.5) {
@@ -792,6 +794,7 @@ export class WatchParty {
     this.lastSyncAt = this.sampleAt;
     const playing = type === 'play'
       || (type !== 'pause' && this._isPlaying());
+    setBackgroundMediaActive(`watch:${this.party.id}`, playing);
     this._publish(type, { position, playing }).catch(error => this._report(error));
   }
 
@@ -843,6 +846,7 @@ export class WatchParty {
   }
 
   _clearParty(remote) {
+    if (this.party?.id) setBackgroundMediaActive(`watch:${this.party.id}`, false);
     if (remote && this.channel) {
       this._trackParty(null).catch(error => {
         console.warn('[watch-party] presence cleanup failed', error);

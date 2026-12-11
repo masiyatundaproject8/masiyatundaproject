@@ -29,6 +29,7 @@ import { t } from '../core/i18n.js';
 import { TRANSPARENT_VIDEO_POSTER } from '../core/media.js';
 import { api, auth, supabase, accessToken } from '../core/net.js';
 import { loadLiveKit } from '../core/sdk.js';
+import { setBackgroundRoomState } from '../core/background-audio.js';
 import { assertRoomAccess } from '../core/livekit-access.js';
 import { device } from '../core/device.js';
 import { sendGift } from '../data/gifts.js';
@@ -123,6 +124,7 @@ export class LiveSession extends Emitter {
   constructor(live, { host = false, mode = live.mode || 'video', audioOnly = false } = {}) {
     super();
     this.live = live;
+    this.backgroundAudioKey = `live:${live.room}:${crypto.randomUUID()}`;
     this.host = host;
     this.mode = mode;
     this.audioOnly = audioOnly;
@@ -295,6 +297,7 @@ export class LiveSession extends Emitter {
     }
     if (this.closed) { room.disconnect(); return; }
     this.entered = true;
+    this.#syncBackgroundAudio();
     this.emit('state', 'connected');
     this.#countViewers();
     if (!this.host && ![...room.remoteParticipants.values()].some(p => p.identity === this.live.host.id)) {
@@ -328,6 +331,7 @@ export class LiveSession extends Emitter {
     if (this.voiceCapture) this.voiceCapture.published = false;
     if (this.voiceCapture) this.voiceCapture.track.enabled = false;
     this.voiceEnabled = false;
+    this.#syncBackgroundAudio();
     this.rightsWaitSince = 0;
     tokenCache.delete(this.live.room);
     return this.join();
@@ -335,6 +339,7 @@ export class LiveSession extends Emitter {
 
   async leave() {
     this.closed = true;
+    setBackgroundRoomState(this.backgroundAudioKey, { active: false });
     clearTimeout(this.poll); clearInterval(this.flushLikes); clearTimeout(this.hostTimer); clearTimeout(this.nudgeTimer); clearTimeout(this.rightsTimer);
     this.#sendLikes();
     // Leaving while seated or waiting frees the seat / request right away (the next visit would clear it anyway).
@@ -668,6 +673,7 @@ export class LiveSession extends Emitter {
       }
       capture.track.enabled = true;
       this.voiceEnabled = true;
+      this.#syncBackgroundAudio();
     } catch (error) {
       if (!capture.published) await this.#releaseVoiceCapture();
       throw error;
@@ -678,7 +684,10 @@ export class LiveSession extends Emitter {
     const capture = this.voiceCapture;
     this.voiceCapture = null;
     this.voiceEnabled = false;
-    if (!capture) return;
+    if (!capture) {
+      this.#syncBackgroundAudio();
+      return;
+    }
     const lp = this.room?.localParticipant;
     if (capture.published && lp) {
       try { await lp.unpublishTrack(capture.track); } catch (error) { console.warn('[live] microphone unpublish failed', error); }
@@ -687,6 +696,17 @@ export class LiveSession extends Emitter {
     capture.effects?.close();
     capture.track.stop();
     capture.input.getTracks().forEach(track => track.stop());
+    this.#syncBackgroundAudio();
+  }
+
+  #syncBackgroundAudio() {
+    setBackgroundRoomState(this.backgroundAudioKey, {
+      active: this.entered && !this.closed,
+      microphoneActive: this.entered && !this.closed && Boolean(
+        this.voiceEnabled || this.room?.localParticipant?.isMicrophoneEnabled,
+      ),
+      resume: () => this.resumeAudio(),
+    });
   }
 
   // Approved but this connection has no publish rights yet. The server grants them on the live connection before it

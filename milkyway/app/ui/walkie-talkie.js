@@ -187,7 +187,6 @@ export class WalkieTalkieView {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') {
         this.cancelRecording();
-        this.#pausePlayback();
       }
     });
     bus.on('auth', () => {

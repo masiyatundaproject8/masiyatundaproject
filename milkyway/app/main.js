@@ -18,6 +18,7 @@ import { startUpdateCheck } from './core/update-check.js';
 import { initPushNotifications } from './core/push.js';
 import { authMetadataDisplayName, registrationIdentity } from './data/usernames.js';
 import { emailOtpRequired } from './core/pending-email-otp.js';
+import { setBackgroundAppActive } from './core/background-audio.js';
 
 // Conversation-room links belong to a screen that is not in this shell yet. Call links (#call=<id>) open the call screen.
 const comingSoon = hash => /^#live=mw-conversation-/.test(hash);
@@ -56,6 +57,7 @@ async function listenForRecoveryAppLinks() {
   await app.addListener('appUrlOpen', event => {
     if (event?.url) globalThis.__handleNativeAuthCallback?.(event.url);
   });
+  await app.addListener('appStateChange', state => setBackgroundAppActive(Boolean(state?.isActive)));
   if (app.getLaunchUrl) {
     const launch = await app.getLaunchUrl();
     if (launch?.url) globalThis.__handleNativeAuthCallback?.(launch.url);

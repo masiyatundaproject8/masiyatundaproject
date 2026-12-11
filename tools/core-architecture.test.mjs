@@ -2007,19 +2007,15 @@ test('LIVE guest stage grants publisher permissions and renders allocated guest 
   assert.match(liveSession, /static warm\(live\)/);
 });
 
-test('LIVE hidden-tab lifecycle rests viewers and preserves active hosts for return', () => {
+test('LIVE sessions stay connected through app backgrounding and preserve host idle behavior', () => {
   const liveView = readFileSync(new URL('../milkyway/app/ui/live-view.js', import.meta.url), 'utf8');
   const config = readFileSync(new URL('../milkyway/app/config.js', import.meta.url), 'utf8');
-  const css = readFileSync(new URL('../milkyway/app/app.css', import.meta.url), 'utf8');
-  const index = readFileSync(new URL('../milkyway/index.html', import.meta.url), 'utf8');
-  const worker = readFileSync(new URL('../milkyway/sw.js', import.meta.url), 'utf8');
-  assert.match(config, /viewerHiddenGraceMs: 60_000/);
+  assert.doesNotMatch(config, /viewerHiddenGraceMs/);
   assert.match(config, /hostHiddenGraceMs: 60_000/);
   assert.match(config, /hostIdleGraceMs: 300_000/);
   assert.match(liveView, /document\.addEventListener\('visibilitychange'/);
   assert.match(liveView, /window\.addEventListener\('blur'/);
-  assert.match(liveView, /slide\.classList\.add\('resting'\)/);
-  assert.match(liveView, /setTimeout\(\(\) => \{[\s\S]*this\.#leave\(\);[\s\S]*VIEWER_HIDDEN_GRACE_MS/);
+  assert.doesNotMatch(liveView, /VIEWER_HIDDEN_GRACE_MS|syncViewerLifecycle/);
   assert.doesNotMatch(liveView, /HOST_HIDDEN_GRACE_MS|hostHiddenTimer/);
   assert.match(liveView, /class: 'active-session-bar live-return-bar'/);
   assert.match(liveView, /window\.addEventListener\('pageshow', onHostPageShow\)/);
@@ -2028,11 +2024,28 @@ test('LIVE hidden-tab lifecycle rests viewers and preserves active hosts for ret
   assert.match(liveView, /HOST_IDLE_GRACE_MS/);
   assert.match(liveView, /const localLeave = session\.leave\(\);[\s\S]*session\.end\(\)\.catch[\s\S]*endSession\(room\)\.catch[\s\S]*await localLeave/);
   assert.match(liveView, /removeEventListener\('visibilitychange', onHostVisibility\)/);
-  assert.match(css, /\.live-resting-art svg/);
-  assert.match(css, /--mw-live-rest-image/);
-  assert.match(index, /app\/app\.css\?v=43/);
-  assert.match(worker, /milkyway-v268-feed-offline-cache/);
-  assert.match(worker, /app\/app\.css\?v=43/);
+});
+
+test('background media and LiveKit rooms synchronize with an Android foreground service', () => {
+  const backgroundAudio = readFileSync(new URL('../milkyway/app/core/background-audio.js', import.meta.url), 'utf8');
+  const appShell = readFileSync(new URL('../milkyway/app/main.js', import.meta.url), 'utf8');
+  const callView = readFileSync(new URL('../milkyway/app/ui/call-view.js', import.meta.url), 'utf8');
+  const liveSession = readFileSync(new URL('../milkyway/app/ui/live-session.js', import.meta.url), 'utf8');
+  const plugin = readFileSync(new URL('../android/native-src/com/masiyatunda/milkyway/MilkyWayNativePlugin.java', import.meta.url), 'utf8');
+  const service = readFileSync(new URL('../android/native-src/com/masiyatunda/milkyway/MilkyWayAudioService.java', import.meta.url), 'utf8');
+  const manifest = readFileSync(new URL('../android/capacitor/app/src/main/AndroidManifest.xml', import.meta.url), 'utf8');
+  const prepareAndroid = readFileSync(new URL('./prepare-capacitor-android.mjs', import.meta.url), 'utf8');
+  assert.match(backgroundAudio, /if \(!appInactive \|\| event\.target\.ended\) mediaElements\.delete/);
+  assert.match(backgroundAudio, /visibilitychange/);
+  assert.match(appShell, /appStateChange/);
+  assert.match(callView, /setBackgroundRoomState/);
+  assert.match(liveSession, /setBackgroundRoomState/);
+  assert.match(plugin, /startForegroundService\(intent\)/);
+  assert.match(service, /startForeground\(NOTIFICATION_ID/);
+  assert.match(manifest, /android\.permission\.FOREGROUND_SERVICE_MEDIA_PLAYBACK/);
+  assert.match(manifest, /android\.permission\.FOREGROUND_SERVICE_MICROPHONE/);
+  assert.match(manifest, /android:foregroundServiceType="mediaPlayback\|microphone"/);
+  assert.match(prepareAndroid, /'MilkyWayAudioService\.java'/);
 });
 
 test('LIVE directory handles missing and empty session tables without swallowing other errors', async () => {

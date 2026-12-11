@@ -9,6 +9,7 @@ import { api, auth, supabase } from '../core/net.js';
 import { bus } from '../core/events.js';
 import { loadLiveKit } from '../core/sdk.js';
 import { assertRoomAccess } from '../core/livekit-access.js';
+import { setBackgroundRoomState } from '../core/background-audio.js';
 import { t } from '../core/i18n.js';
 import { profiles } from '../data/profiles.js';
 import { h, icon, avatar, toast } from './dom.js';
@@ -52,6 +53,7 @@ const icons = {
 class CallScreen {
   constructor({ call, peer, callType, mode, incoming }) {
     this.call = call;
+    this.backgroundAudioKey = `call:${call.id}`;
     this.peer = peer;
     this.callType = callType || (mode === 'video' || callTypeOf(call) === 'video' ? 'video' : 'audio');
     this.mode = this.callType;
@@ -260,6 +262,7 @@ class CallScreen {
         console.warn('[call] microphone setup failed', error);
         toast(error?.message || t('micNeeded'));
       }
+      this.#syncBackgroundAudio();
       if (this.camOn && this.callType === 'video') {
         if (await this.#cameraPermissionDenied()) {
           this.camOn = false;
@@ -343,6 +346,7 @@ class CallScreen {
   }
 
   #disconnectRoom() {
+    setBackgroundRoomState(this.backgroundAudioKey, { active: false });
     const room = this.room;
     this.room = null;
     this.roomConnected = false;
@@ -463,7 +467,16 @@ class CallScreen {
     try { await this.room?.localParticipant.setMicrophoneEnabled(enabled); }
     catch (error) { toast(error?.message || t('callFailed')); return; }
     this.micOn = enabled;
+    this.#syncBackgroundAudio();
     this.#syncControls();
+  }
+
+  #syncBackgroundAudio() {
+    setBackgroundRoomState(this.backgroundAudioKey, {
+      active: this.roomConnected,
+      microphoneActive: this.roomConnected && this.micOn,
+      resume: () => this.room?.startAudio?.(),
+    });
   }
 
   async #toggleCam() {

@@ -4,6 +4,19 @@ The Android project is generated from `@capacitor/android` into `android/capacit
 
 The app starts at `https://www.masiyatunda.com/milkyway/`, the canonical app URL that returns without a redirect. The native plugin provides the in-app Back/Exit action, Google sign-in in an AndroidX Custom Tab, app version information, and Firebase client initialization.
 
+## Background playback and calls
+
+The app keeps active HTML media and LiveKit rooms registered while Android backgrounds the WebView. `MilkyWayAudioService` runs as a foreground service with `mediaPlayback` and `microphone` types only while tracked playback or a call is active; it releases its microphone wake lock when no active call needs it. The manifest declares the matching foreground-service and wake-lock permissions. This supports normal backgrounding and screen lock, but cannot guarantee continuity after a force-stop or OS process termination.
+
+Sync the native project and build a debug APK from the repository root in PowerShell:
+
+```powershell
+npm.cmd run android:sync
+.\android\capacitor\gradlew.bat -p .\android\capacitor assembleDebug
+```
+
+The APK is written to `android\capacitor\app\build\outputs\apk\debug\app-debug.apk`. A compatible JDK and Android SDK must be installed and configured to build it.
+
 Password-reset links use Android verified HTTPS App Links. The host serves `/.well-known/assetlinks.json`; its fingerprint must include the release signing certificate used by Google Play (and any locally installed debug certificate used for testing). The checked-in association currently includes the debug APK fingerprint only, so add the Play App Signing SHA-256 fingerprint before publishing a release that should open directly in the app.
 
 ## Google sign-in
